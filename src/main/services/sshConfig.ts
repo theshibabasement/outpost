@@ -22,6 +22,10 @@ export function buildSshConfig(c: Connection, secret?: string): ConnectConfig {
       process.env["SSH_AUTH_SOCK"] ?? "\\\\.\\pipe\\openssh-ssh-agent";
   } else if (secret) {
     cfg.password = secret;
+    // Muitos servidores (PAM) só aceitam keyboard-interactive, não "password".
+    // O cliente ssh do PowerShell trata isso automaticamente; o ssh2 precisa que
+    // habilitemos tryKeyboard e respondamos ao prompt (ver SshService).
+    cfg.tryKeyboard = true;
   }
 
   return cfg;

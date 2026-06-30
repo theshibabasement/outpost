@@ -40,9 +40,10 @@ describe("buildSshConfig", () => {
     expect(cfg.keepaliveInterval).toBe(15_000);
   });
 
-  it("autenticação por senha", () => {
+  it("autenticação por senha habilita keyboard-interactive (PAM)", () => {
     const cfg = buildSshConfig(conn("password"), "segredo");
     expect(cfg.password).toBe("segredo");
+    expect(cfg.tryKeyboard).toBe(true);
     expect(cfg.privateKey).toBeUndefined();
   });
 

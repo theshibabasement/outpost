@@ -56,6 +56,15 @@ export class SshService {
         });
       });
 
+      // Servidores PAM costumam exigir keyboard-interactive em vez de "password".
+      // Respondemos cada prompt com o segredo (caso típico: um único prompt de senha).
+      client.on(
+        "keyboard-interactive",
+        (_name, _instructions, _lang, _prompts, finish) => {
+          finish(secret ? [secret] : []);
+        },
+      );
+
       client.on("error", (err: Error) => {
         if (!ready) {
           reject(err);

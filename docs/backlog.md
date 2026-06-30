@@ -12,6 +12,12 @@ vai embutido no instalador. Quem instala o Outpost não precisa de Build Tools n
 **Requisito de build (a decidir/garantir):**
 - A máquina que gera o instalador precisa ter **VS Build Tools (workload "Desktop
   development with C++")** + **Python 3** para compilar o `node-pty` para o ABI do Electron.
+- **Componente individual obrigatório:** "MSVC … C++ x64/x86 **Spectre-mitigated libs**"
+  (o `node-pty` define `SpectreMitigation: Spectre` no binding.gyp/winpty.gyp → MSB8040 sem
+  ele). Selecionar a versão que casa com o toolset MSVC instalado.
+- **Gotcha do ambiente:** se `NoDefaultCurrentDirectoryInExePath` estiver setada, o build do
+  winpty falha (`GetCommitHash.bat não reconhecido`). O `npm run rebuild` deve rodar com essa
+  variável removida (ou ajustar o ambiente de build/CI).
 - O pipeline de empacotamento deve rodar o rebuild nativo antes do `electron-builder`
   (electron-builder faz `install-app-deps`/`npmRebuild` por padrão — confirmar que pega o
   `node-pty` para a versão certa do Electron e arquitetura **x64**).
