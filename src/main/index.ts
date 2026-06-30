@@ -1,0 +1,87 @@
+import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { join } from "node:path";
+import { IPC } from "@shared/ipc-contract";
+
+const RENDERER_URL = process.env["ELECTRON_RENDERER_URL"];
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 960,
+    minHeight: 600,
+    show: false,
+    frame: false,
+    titleBarStyle: "hidden",
+    backgroundColor: "#0b0d12",
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  win.on("ready-to-show", () => win.show());
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  if (RENDERER_URL) {
+    void win.loadURL(RENDERER_URL);
+  } else {
+    void win.loadFile(join(__dirname, "../renderer/index.html"));
+  }
+
+  return win;
+}
+
+function registerIpc(): void {
+  ipcMain.handle(IPC.app.ping, () => "pong");
+
+  ipcMain.handle(IPC.window.minimize, (e) => {
+    BrowserWindow.fromWebContents(e.sender)?.minimize();
+  });
+
+  ipcMain.handle(IPC.window.toggleMaximize, (e) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w) return false;
+    if (w.isMaximized()) {
+      w.unmaximize();
+      return false;
+    }
+    w.maximize();
+    return true;
+  });
+
+  ipcMain.handle(IPC.window.close, (e) => {
+    BrowserWindow.fromWebContents(e.sender)?.close();
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+
+if (!gotLock) {
+  app.quit();
+} else {
+  void app.whenReady().then(() => {
+    app.setAppUserModelId("com.outpost.app");
+    registerIpc();
+    const win = createWindow();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+
+    app.on("second-instance", () => {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+}
