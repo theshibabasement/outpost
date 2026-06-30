@@ -16,6 +16,8 @@
     "test:watch": "vitest",
     "dist": "electron-vite build && electron-builder",
     "dist:dir": "electron-vite build && electron-builder --dir",
+    "zip": "node scripts/zip-installer.mjs",
+    "release": "npm run dist && npm run zip",
     "rebuild": "electron-rebuild -f -o node-pty",
     "postinstall": "patch-package"
   },
