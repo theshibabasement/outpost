@@ -89,3 +89,7 @@ export interface VaultStatus {
   hasMaster: boolean;
   locked: boolean;
 }
+
+export interface ImportResult {
+  imported: number;
+}

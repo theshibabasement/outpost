@@ -3,6 +3,7 @@ import type {
   Connection,
   Group,
   GroupInput,
+  ImportResult,
   SaveConnectionPayload,
   VaultStatus,
 } from "@shared/types";
@@ -45,5 +46,11 @@ export const ipc = {
     unlock: (password: string) =>
       window.api.invoke(IPC.vault.unlock, password) as Promise<void>,
     lock: () => window.api.invoke(IPC.vault.lock) as Promise<void>,
+  },
+
+  rdp: {
+    connect: (id: string) =>
+      window.api.invoke(IPC.rdp.connect, id) as Promise<void>,
+    import: () => window.api.invoke(IPC.rdp.import) as Promise<ImportResult>,
   },
 };

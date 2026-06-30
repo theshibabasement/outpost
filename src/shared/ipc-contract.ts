@@ -27,6 +27,10 @@ export const IPC = {
     unlock: "vault:unlock",
     lock: "vault:lock",
   },
+  rdp: {
+    connect: "rdp:connect",
+    import: "rdp:import",
+  },
 } as const;
 
 type Leaf<T> =

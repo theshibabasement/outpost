@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Monitor, SearchX } from "lucide-react";
+import { Search, Plus, Monitor, SearchX, Import } from "lucide-react";
 import type { Connection } from "@shared/types";
+import { ipc } from "@/lib/ipc";
 import { useConnections } from "@/store/connections";
 import { Button } from "@/design/Button";
 import { EmptyState } from "@/design/EmptyState";
@@ -59,10 +60,34 @@ export function ConnectionsView(): JSX.Element {
     setFormOpen(true);
   };
 
-  const handleConnect = (c: Connection): void => {
-    toast.info(
-      `Conectar a “${c.name}” será habilitado nas próximas fases (RDP/SSH).`,
-    );
+  const handleConnect = async (c: Connection): Promise<void> => {
+    if (c.protocol === "rdp") {
+      try {
+        await ipc.rdp.connect(c.id);
+        toast.ok(`Abrindo “${c.name}” no Cliente de Área de Trabalho Remota…`);
+        void load();
+      } catch {
+        toast.error("Não foi possível iniciar a conexão RDP.");
+      }
+    } else {
+      toast.info(`Terminal SSH para “${c.name}” chega na próxima fase.`);
+    }
+  };
+
+  const handleImport = async (): Promise<void> => {
+    try {
+      const { imported } = await ipc.rdp.import();
+      if (imported > 0) {
+        await load();
+        toast.ok(
+          `${imported} ${imported === 1 ? "conexão importada" : "conexões importadas"}.`,
+        );
+      } else {
+        toast.info("Nenhuma conexão importada.");
+      }
+    } catch {
+      toast.error("Falha ao importar arquivos .rdp.");
+    }
   };
 
   const confirmDelete = async (): Promise<void> => {
@@ -91,6 +116,9 @@ export function ConnectionsView(): JSX.Element {
               className="h-10 w-full rounded-lg border border-border bg-bg pl-9 pr-3 text-[13px] text-fg placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
           </div>
+          <Button variant="secondary" onClick={() => void handleImport()}>
+            <Import size={16} /> Importar .rdp
+          </Button>
           <Button variant="primary" onClick={openNew}>
             <Plus size={16} /> Nova conexão
           </Button>

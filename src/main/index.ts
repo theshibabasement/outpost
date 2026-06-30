@@ -4,6 +4,7 @@ import { IPC } from "@shared/ipc-contract";
 import { ConnectionStore } from "./services/ConnectionStore";
 import { CredentialVault } from "./services/CredentialVault";
 import { SafeStorageEncryptor } from "./services/SafeStorageEncryptor";
+import { RdpLauncher } from "./services/RdpLauncher";
 import { registerDataIpc } from "./ipc/registerIpc";
 import { connectionsPath, vaultPath } from "./util/paths";
 
@@ -69,10 +70,11 @@ function registerWindowIpc(): void {
 async function bootstrap(): Promise<void> {
   const store = new ConnectionStore(connectionsPath());
   const vault = new CredentialVault(vaultPath(), new SafeStorageEncryptor());
+  const rdp = new RdpLauncher();
   await Promise.all([store.load(), vault.load()]);
 
   registerWindowIpc();
-  registerDataIpc({ store, vault });
+  registerDataIpc({ store, vault, rdp });
 
   const win = createWindow();
 
