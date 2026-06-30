@@ -52,6 +52,9 @@ export class LocalPtyService {
       rows,
       cwd: homedir(),
       env: process.env as Record<string, string>,
+      // ConPTY no Electron dispara o helper conpty_console_list_agent, que falha com
+      // "AttachConsole failed" (bug conhecido). winpty (já compilado) evita isso.
+      useConpty: false,
     });
     this.ptys.set(id, p);
     p.onData((d) => handlers.onData(d));
