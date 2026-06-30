@@ -16,6 +16,13 @@ import { connectionsPath, vaultPath } from "./util/paths";
 
 const RENDERER_URL = process.env["ELECTRON_RENDERER_URL"];
 
+function iconPath(): string {
+  // Empacotado: assets vão para resources/ (extraResources). Dev: raiz do projeto.
+  return app.isPackaged
+    ? join(process.resourcesPath, "assets", "brand", "icon.png")
+    : join(app.getAppPath(), "assets", "brand", "icon.png");
+}
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
@@ -26,7 +33,7 @@ function createWindow(): BrowserWindow {
     frame: false,
     titleBarStyle: "hidden",
     backgroundColor: "#0b0d12",
-    icon: join(app.getAppPath(), "assets", "brand", "icon.png"),
+    icon: iconPath(),
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,

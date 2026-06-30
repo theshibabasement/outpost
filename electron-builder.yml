@@ -1,0 +1,43 @@
+appId: com.outpost.app
+productName: Outpost
+copyright: Copyright © 2026
+
+directories:
+  output: dist
+
+# Não recompilar nativos no empacotamento: usamos o node-pty já compilado por
+# `npm run rebuild` (evita a build do winpty durante o packaging).
+npmRebuild: false
+
+files:
+  - "!**/.vscode/*"
+  - "!src/*"
+  - "!tests/*"
+  - "!docs/*"
+  - "!patches/*"
+  - "!electron.vite.config.{js,ts,mjs,cjs}"
+  - "!vitest.config.ts"
+  - "!{tsconfig.json,tailwind.config.ts,postcss.config.js}"
+  - "!.impeccable.md"
+
+# Módulo nativo precisa ficar fora do asar para carregar (inclui winpty-agent.exe/winpty.dll).
+asarUnpack:
+  - "**/node_modules/node-pty/**"
+
+# Ícone da janela em runtime (lido de process.resourcesPath quando empacotado).
+extraResources:
+  - from: assets/brand
+    to: assets/brand
+
+win:
+  target:
+    - nsis
+  # PNG 512x512 — o electron-builder gera o .ico (o icon.ico fornecido era pequeno demais).
+  icon: assets/brand/icon.png
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Outpost
