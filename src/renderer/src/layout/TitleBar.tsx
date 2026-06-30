@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Minus, Square, X, Copy } from "lucide-react";
 import { ipc } from "@/lib/ipc";
+import { Logomark } from "@/design/Logomark";
 
 function ControlButton({
   onClick,
@@ -33,9 +34,7 @@ export function TitleBar(): JSX.Element {
   return (
     <header className="app-drag flex h-10 shrink-0 items-center justify-between border-b border-border bg-panel/80 backdrop-blur">
       <div className="flex items-center gap-2 pl-3">
-        <div className="grid h-5 w-5 place-items-center rounded-md bg-accent/15 text-[10px] font-bold text-accent">
-          O
-        </div>
+        <Logomark size={20} className="text-accent" />
         <span className="font-display text-[14px] font-semibold tracking-tight text-fg">
           Outpost
         </span>

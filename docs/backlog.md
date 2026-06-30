@@ -1,0 +1,32 @@
+# Outpost — Backlog
+
+Itens a revisar/decidir fora do fluxo principal das fases.
+
+## Empacotamento com módulo nativo (node-pty) — Fase 5
+
+**Contexto:** o terminal local usa `node-pty`, um módulo nativo (compila C++ via node-gyp).
+
+**Impacto no usuário final:** NENHUM. O binário `.node` é compilado na máquina de build e
+vai embutido no instalador. Quem instala o Outpost não precisa de Build Tools nem Python.
+
+**Requisito de build (a decidir/garantir):**
+- A máquina que gera o instalador precisa ter **VS Build Tools (workload "Desktop
+  development with C++")** + **Python 3** para compilar o `node-pty` para o ABI do Electron.
+- O pipeline de empacotamento deve rodar o rebuild nativo antes do `electron-builder`
+  (electron-builder faz `install-app-deps`/`npmRebuild` por padrão — confirmar que pega o
+  `node-pty` para a versão certa do Electron e arquitetura **x64**).
+- **Decisão de CI:** se for buildar em CI (GitHub Actions etc.), o runner precisa das Build
+  Tools (runners `windows-latest` já trazem MSVC + Python — provável que funcione direto).
+  Validar na Fase 5.
+- **Arquitetura:** binário é específico de arquitetura. x64 cobre o caso da empresa; ARM64
+  exigiria build separado (provavelmente desnecessário).
+
+**Alternativa (se quisermos zero dependência nativa):** trocar `node-pty` por uma abordagem
+sem PTY (pipes via child_process) — mais simples de empacotar, porém terminal local
+degradado (sem ConPTY, sem apps full-screen). Hoje: manter `node-pty` com degradação
+graciosa (já implementado: se o binário não casar, a aba orienta `npm run rebuild`).
+
+## Acessibilidade do drag-and-drop
+
+DnD nativo (grupos/conexões) não é acessível por teclado. Avaliar alternativa por teclado
+(menu de contexto "Mover para…" / atalhos) se acessibilidade virar requisito.

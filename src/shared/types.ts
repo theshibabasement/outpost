@@ -93,3 +93,22 @@ export interface VaultStatus {
 export interface ImportResult {
   imported: number;
 }
+
+export interface SshOpenPayload {
+  id: string;
+  connectionId: string;
+  cols: number;
+  rows: number;
+}
+
+export interface PtyOpenPayload {
+  id: string;
+  shell?: string;
+  cols: number;
+  rows: number;
+}
+
+export interface PtyStatus {
+  available: boolean;
+  reason: string | null;
+}

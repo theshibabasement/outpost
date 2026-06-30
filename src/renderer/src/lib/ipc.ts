@@ -4,7 +4,10 @@ import type {
   Group,
   GroupInput,
   ImportResult,
+  PtyOpenPayload,
+  PtyStatus,
   SaveConnectionPayload,
+  SshOpenPayload,
   VaultStatus,
 } from "@shared/types";
 
@@ -54,5 +57,38 @@ export const ipc = {
     connect: (id: string) =>
       window.api.invoke(IPC.rdp.connect, id) as Promise<void>,
     import: () => window.api.invoke(IPC.rdp.import) as Promise<ImportResult>,
+  },
+
+  ssh: {
+    open: (p: SshOpenPayload) =>
+      window.api.invoke(IPC.ssh.open, p) as Promise<void>,
+    write: (id: string, data: string) =>
+      window.api.invoke(IPC.ssh.write, id, data) as Promise<void>,
+    resize: (id: string, cols: number, rows: number) =>
+      window.api.invoke(IPC.ssh.resize, id, cols, rows) as Promise<void>,
+    close: (id: string) =>
+      window.api.invoke(IPC.ssh.close, id) as Promise<void>,
+    onData: (id: string, cb: (chunk: string) => void) =>
+      window.api.on(`${IPC.ssh.data}:${id}`, (chunk) => cb(chunk as string)),
+    onExit: (id: string, cb: () => void) =>
+      window.api.on(`${IPC.ssh.exit}:${id}`, () => cb()),
+    onError: (id: string, cb: (message: string) => void) =>
+      window.api.on(`${IPC.ssh.error}:${id}`, (m) => cb(m as string)),
+  },
+
+  pty: {
+    status: () => window.api.invoke(IPC.pty.status) as Promise<PtyStatus>,
+    open: (p: PtyOpenPayload) =>
+      window.api.invoke(IPC.pty.open, p) as Promise<void>,
+    write: (id: string, data: string) =>
+      window.api.invoke(IPC.pty.write, id, data) as Promise<void>,
+    resize: (id: string, cols: number, rows: number) =>
+      window.api.invoke(IPC.pty.resize, id, cols, rows) as Promise<void>,
+    close: (id: string) =>
+      window.api.invoke(IPC.pty.close, id) as Promise<void>,
+    onData: (id: string, cb: (chunk: string) => void) =>
+      window.api.on(`${IPC.pty.data}:${id}`, (chunk) => cb(chunk as string)),
+    onExit: (id: string, cb: () => void) =>
+      window.api.on(`${IPC.pty.exit}:${id}`, () => cb()),
   },
 };

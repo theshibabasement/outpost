@@ -32,6 +32,25 @@ export const IPC = {
     connect: "rdp:connect",
     import: "rdp:import",
   },
+  // Canais de evento (main -> renderer) usam o sufixo `:${sessionId}`.
+  ssh: {
+    open: "ssh:open",
+    write: "ssh:write",
+    resize: "ssh:resize",
+    close: "ssh:close",
+    data: "ssh:data",
+    exit: "ssh:exit",
+    error: "ssh:error",
+  },
+  pty: {
+    status: "pty:status",
+    open: "pty:open",
+    write: "pty:write",
+    resize: "pty:resize",
+    close: "pty:close",
+    data: "pty:data",
+    exit: "pty:exit",
+  },
 } as const;
 
 type Leaf<T> =

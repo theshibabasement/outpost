@@ -3,6 +3,8 @@ import { Search, Plus, Monitor, SearchX, Import } from "lucide-react";
 import type { Connection } from "@shared/types";
 import { ipc } from "@/lib/ipc";
 import { useConnections } from "@/store/connections";
+import { useTerminal } from "@/store/terminal";
+import { useUi } from "@/store/ui";
 import { Button } from "@/design/Button";
 import { EmptyState } from "@/design/EmptyState";
 import { Confirm } from "@/design/Confirm";
@@ -70,7 +72,8 @@ export function ConnectionsView(): JSX.Element {
         toast.error("Não foi possível iniciar a conexão RDP.");
       }
     } else {
-      toast.info(`Terminal SSH para “${c.name}” chega na próxima fase.`);
+      useTerminal.getState().openSsh(c);
+      useUi.getState().setView("terminal");
     }
   };
 

@@ -5,7 +5,10 @@ import { ConnectionStore } from "./services/ConnectionStore";
 import { CredentialVault } from "./services/CredentialVault";
 import { SafeStorageEncryptor } from "./services/SafeStorageEncryptor";
 import { RdpLauncher } from "./services/RdpLauncher";
+import { SshService } from "./services/SshService";
+import { LocalPtyService } from "./services/LocalPtyService";
 import { registerDataIpc } from "./ipc/registerIpc";
+import { registerTerminalIpc } from "./ipc/registerTerminalIpc";
 import { connectionsPath, vaultPath } from "./util/paths";
 
 const RENDERER_URL = process.env["ELECTRON_RENDERER_URL"];
@@ -20,6 +23,7 @@ function createWindow(): BrowserWindow {
     frame: false,
     titleBarStyle: "hidden",
     backgroundColor: "#0b0d12",
+    icon: join(app.getAppPath(), "assets", "brand", "icon.png"),
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -71,10 +75,18 @@ async function bootstrap(): Promise<void> {
   const store = new ConnectionStore(connectionsPath());
   const vault = new CredentialVault(vaultPath(), new SafeStorageEncryptor());
   const rdp = new RdpLauncher();
+  const ssh = new SshService();
+  const pty = new LocalPtyService();
   await Promise.all([store.load(), vault.load()]);
 
   registerWindowIpc();
   registerDataIpc({ store, vault, rdp });
+  registerTerminalIpc({ store, vault, ssh, pty });
+
+  app.on("before-quit", () => {
+    ssh.closeAll();
+    pty.closeAll();
+  });
 
   const win = createWindow();
 
