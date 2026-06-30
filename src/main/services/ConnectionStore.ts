@@ -134,4 +134,14 @@ export class ConnectionStore {
     }
     await this.persist();
   }
+
+  /** Reordena os grupos: `order` de cada grupo passa a ser sua posição em `orderedIds`. */
+  async reorderGroups(orderedIds: string[]): Promise<void> {
+    const pos = new Map(orderedIds.map((id, i) => [id, i]));
+    for (const g of this.data.groups) {
+      const p = pos.get(g.id);
+      if (p !== undefined) g.order = p;
+    }
+    await this.persist();
+  }
 }

@@ -78,6 +78,14 @@ describe("ConnectionStore", () => {
     ]);
   });
 
+  it("reordena grupos por lista de ids", async () => {
+    const a = await store.saveGroup({ name: "A", order: 0 });
+    const b = await store.saveGroup({ name: "B", order: 1 });
+    const c = await store.saveGroup({ name: "C", order: 2 });
+    await store.reorderGroups([c.id, a.id, b.id]);
+    expect(store.listGroups().map((g) => g.name)).toEqual(["C", "A", "B"]);
+  });
+
   it("ao excluir grupo, desvincula conexões", async () => {
     const g = await store.saveGroup({ name: "Produção", order: 0 });
     const c = await store.saveConnection({ ...baseConn(), groupId: g.id });

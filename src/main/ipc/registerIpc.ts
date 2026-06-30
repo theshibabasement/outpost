@@ -62,6 +62,9 @@ export function registerDataIpc({ store, vault, rdp }: DataServices): void {
   ipcMain.handle(IPC.groups.list, () => store.listGroups());
   ipcMain.handle(IPC.groups.save, (_e, g: GroupInput) => store.saveGroup(g));
   ipcMain.handle(IPC.groups.delete, (_e, id: string) => store.deleteGroup(id));
+  ipcMain.handle(IPC.groups.reorder, (_e, orderedIds: string[]) =>
+    store.reorderGroups(orderedIds),
+  );
 
   // ---- Cofre ----
   ipcMain.handle(IPC.vault.status, (): VaultStatus => ({

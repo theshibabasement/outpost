@@ -18,9 +18,12 @@ interface ConnectionsState {
   save: (payload: SaveConnectionPayload) => Promise<Connection>;
   remove: (id: string) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
+  setFavorite: (id: string, value: boolean) => Promise<void>;
+  setGroup: (id: string, groupId: string | null) => Promise<void>;
 
   saveGroup: (name: string, id?: string) => Promise<Group>;
   removeGroup: (id: string) => Promise<void>;
+  reorderGroups: (orderedIds: string[]) => Promise<void>;
 }
 
 export const useConnections = create<ConnectionsState>((set, get) => ({
@@ -62,6 +65,22 @@ export const useConnections = create<ConnectionsState>((set, get) => ({
     set({ connections: await ipc.connections.list() });
   },
 
+  setFavorite: async (id, value) => {
+    const c = get().connections.find((x) => x.id === id);
+    if (!c || c.favorite === value) return;
+    await ipc.connections.save({ connection: { ...c, favorite: value } });
+    set({ connections: await ipc.connections.list() });
+  },
+
+  setGroup: async (id, groupId) => {
+    const c = get().connections.find((x) => x.id === id);
+    if (!c || (c.groupId ?? null) === groupId) return;
+    await ipc.connections.save({
+      connection: { ...c, groupId: groupId ?? undefined },
+    });
+    set({ connections: await ipc.connections.list() });
+  },
+
   saveGroup: async (name, id) => {
     const order = id
       ? (get().groups.find((g) => g.id === id)?.order ?? 0)
@@ -80,5 +99,19 @@ export const useConnections = create<ConnectionsState>((set, get) => ({
       connections: await ipc.connections.list(),
       activeGroupId,
     });
+  },
+
+  reorderGroups: async (orderedIds) => {
+    // Atualização otimista para o arraste parecer instantâneo.
+    const byId = new Map(get().groups.map((g) => [g.id, g]));
+    const optimistic = orderedIds
+      .map((id, i) => {
+        const g = byId.get(id);
+        return g ? { ...g, order: i } : null;
+      })
+      .filter((g): g is Group => g !== null);
+    set({ groups: optimistic });
+    await ipc.groups.reorder(orderedIds);
+    set({ groups: await ipc.groups.list() });
   },
 }));

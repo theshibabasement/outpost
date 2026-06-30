@@ -20,6 +20,7 @@ export const IPC = {
     list: "groups:list",
     save: "groups:save",
     delete: "groups:delete",
+    reorder: "groups:reorder",
   },
   vault: {
     status: "vault:status",

@@ -37,6 +37,8 @@ export const ipc = {
       window.api.invoke(IPC.groups.save, g) as Promise<Group>,
     delete: (id: string) =>
       window.api.invoke(IPC.groups.delete, id) as Promise<void>,
+    reorder: (orderedIds: string[]) =>
+      window.api.invoke(IPC.groups.reorder, orderedIds) as Promise<void>,
   },
 
   vault: {

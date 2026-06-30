@@ -1,8 +1,9 @@
-import type { MouseEvent } from "react";
+import type { DragEvent, MouseEvent } from "react";
 import { Star, Pencil, Trash2, Plug } from "lucide-react";
 import type { Connection } from "@shared/types";
 import { Button, IconButton } from "@/design/Button";
 import { PROTOCOL_META, relativeTime } from "./protocol";
+import { DND_CONNECTION } from "./dnd";
 
 interface Props {
   connection: Connection;
@@ -29,8 +30,15 @@ export function ConnectionRow({
     fn();
   };
 
+  const onDragStart = (e: DragEvent): void => {
+    e.dataTransfer.setData(DND_CONNECTION, connection.id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
   return (
     <div
+      draggable
+      onDragStart={onDragStart}
       onClick={() => onSelect(connection.id)}
       onDoubleClick={() => onConnect(connection)}
       className={`group flex cursor-default items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
