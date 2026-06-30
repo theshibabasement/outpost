@@ -22,7 +22,7 @@ export function StatusBar(): JSX.Element {
       ? "bg-ok"
       : backend === "offline"
         ? "bg-danger"
-        : "bg-warn animate-pulse";
+        : "bg-accent animate-pulse";
   const label =
     backend === "online"
       ? "Backend conectado"

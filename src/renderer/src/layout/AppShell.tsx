@@ -1,6 +1,7 @@
 import { TitleBar } from "./TitleBar";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
+import { Toaster } from "@/design/Toaster";
 import { useUi } from "@/store/ui";
 import { ConnectionsView } from "@/features/connections/ConnectionsView";
 import { TerminalView } from "@/features/terminal/TerminalView";
@@ -28,6 +29,7 @@ export function AppShell(): JSX.Element {
         </main>
       </div>
       <StatusBar />
+      <Toaster />
     </div>
   );
 }

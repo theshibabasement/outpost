@@ -1,6 +1,11 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { join } from "node:path";
 import { IPC } from "@shared/ipc-contract";
+import { ConnectionStore } from "./services/ConnectionStore";
+import { CredentialVault } from "./services/CredentialVault";
+import { SafeStorageEncryptor } from "./services/SafeStorageEncryptor";
+import { registerDataIpc } from "./ipc/registerIpc";
+import { connectionsPath, vaultPath } from "./util/paths";
 
 const RENDERER_URL = process.env["ELECTRON_RENDERER_URL"];
 
@@ -38,7 +43,7 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-function registerIpc(): void {
+function registerWindowIpc(): void {
   ipcMain.handle(IPC.app.ping, () => "pong");
 
   ipcMain.handle(IPC.window.minimize, (e) => {
@@ -61,6 +66,26 @@ function registerIpc(): void {
   });
 }
 
+async function bootstrap(): Promise<void> {
+  const store = new ConnectionStore(connectionsPath());
+  const vault = new CredentialVault(vaultPath(), new SafeStorageEncryptor());
+  await Promise.all([store.load(), vault.load()]);
+
+  registerWindowIpc();
+  registerDataIpc({ store, vault });
+
+  const win = createWindow();
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+
+  app.on("second-instance", () => {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+}
+
 const gotLock = app.requestSingleInstanceLock();
 
 if (!gotLock) {
@@ -68,17 +93,7 @@ if (!gotLock) {
 } else {
   void app.whenReady().then(() => {
     app.setAppUserModelId("com.outpost.app");
-    registerIpc();
-    const win = createWindow();
-
-    app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
-
-    app.on("second-instance", () => {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    });
+    return bootstrap();
   });
 
   app.on("window-all-closed", () => {

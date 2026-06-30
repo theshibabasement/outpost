@@ -10,8 +10,25 @@ export const IPC = {
     toggleMaximize: "window:toggle-maximize",
     close: "window:close",
   },
+  connections: {
+    list: "connections:list",
+    get: "connections:get",
+    save: "connections:save",
+    delete: "connections:delete",
+  },
+  groups: {
+    list: "groups:list",
+    save: "groups:save",
+    delete: "groups:delete",
+  },
+  vault: {
+    status: "vault:status",
+    setMaster: "vault:set-master",
+    unlock: "vault:unlock",
+    lock: "vault:lock",
+  },
 } as const;
 
-export type IpcChannel =
-  | (typeof IPC.app)[keyof typeof IPC.app]
-  | (typeof IPC.window)[keyof typeof IPC.window];
+type Leaf<T> =
+  T extends Record<string, infer V> ? (V extends string ? V : Leaf<V>) : never;
+export type IpcChannel = Leaf<typeof IPC>;

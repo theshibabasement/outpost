@@ -65,3 +65,27 @@ export const DEFAULT_PORT: Record<Protocol, number> = {
   rdp: 3389,
   ssh: 22,
 };
+
+// ---- Tipos de entrada / payloads de IPC ----
+
+export type ConnectionInput = Omit<
+  Connection,
+  "id" | "createdAt" | "updatedAt"
+> & {
+  id?: string;
+};
+
+export type GroupInput = Omit<Group, "id"> & { id?: string };
+
+export interface SaveConnectionPayload {
+  connection: ConnectionInput;
+  /** Senha em claro a guardar no cofre; ausente = não alterar a credencial. */
+  secret?: string;
+}
+
+export interface VaultStatus {
+  /** DPAPI disponível neste SO/usuário. */
+  available: boolean;
+  hasMaster: boolean;
+  locked: boolean;
+}

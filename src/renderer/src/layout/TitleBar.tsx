@@ -36,7 +36,7 @@ export function TitleBar(): JSX.Element {
         <div className="grid h-5 w-5 place-items-center rounded-md bg-accent/15 text-[10px] font-bold text-accent">
           O
         </div>
-        <span className="text-[13px] font-semibold tracking-tight text-fg">
+        <span className="font-display text-[14px] font-semibold tracking-tight text-fg">
           Outpost
         </span>
         <span className="text-[11px] text-faint">acesso remoto</span>

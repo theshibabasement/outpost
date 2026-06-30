@@ -1,20 +1,152 @@
-import { Monitor, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Search, Plus, Monitor, SearchX } from "lucide-react";
+import type { Connection } from "@shared/types";
+import { useConnections } from "@/store/connections";
+import { Button } from "@/design/Button";
 import { EmptyState } from "@/design/EmptyState";
+import { Confirm } from "@/design/Confirm";
+import { toast } from "@/design/toast";
+import { GroupRail, FAVORITES } from "./GroupRail";
+import { ConnectionRow } from "./ConnectionRow";
+import { ConnectionForm } from "./ConnectionForm";
 
 export function ConnectionsView(): JSX.Element {
+  const loaded = useConnections((s) => s.loaded);
+  const load = useConnections((s) => s.load);
+  const connections = useConnections((s) => s.connections);
+  const activeGroupId = useConnections((s) => s.activeGroupId);
+  const query = useConnections((s) => s.query);
+  const setQuery = useConnections((s) => s.setQuery);
+  const selectedId = useConnections((s) => s.selectedId);
+  const select = useConnections((s) => s.select);
+  const toggleFavorite = useConnections((s) => s.toggleFavorite);
+  const remove = useConnections((s) => s.remove);
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Connection | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Connection | null>(null);
+
+  useEffect(() => {
+    if (!loaded) void load();
+  }, [loaded, load]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return connections.filter((c) => {
+      if (activeGroupId === FAVORITES && !c.favorite) return false;
+      if (
+        activeGroupId &&
+        activeGroupId !== FAVORITES &&
+        c.groupId !== activeGroupId
+      )
+        return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.host.toLowerCase().includes(q) ||
+        (c.username ?? "").toLowerCase().includes(q) ||
+        c.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [connections, activeGroupId, query]);
+
+  const openNew = (): void => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+  const openEdit = (c: Connection): void => {
+    setEditing(c);
+    setFormOpen(true);
+  };
+
+  const handleConnect = (c: Connection): void => {
+    toast.info(
+      `Conectar a “${c.name}” será habilitado nas próximas fases (RDP/SSH).`,
+    );
+  };
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!pendingDelete) return;
+    const name = pendingDelete.name;
+    await remove(pendingDelete.id);
+    setPendingDelete(null);
+    toast.ok(`“${name}” excluída.`);
+  };
+
   return (
-    <EmptyState
-      icon={Monitor}
-      title="Nenhuma conexão ainda"
-      description="Crie sua primeira conexão RDP ou SSH para começar. Você poderá organizá-las em grupos, marcar favoritas e conectar com um clique."
-      action={
-        <button
-          type="button"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-[13px] font-semibold text-accent-fg transition-opacity hover:opacity-90"
-        >
-          <Plus size={16} /> Nova conexão
-        </button>
-      }
-    />
+    <div className="flex h-full">
+      <GroupRail />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-3 border-b border-border px-5 py-3.5">
+          <div className="relative flex-1">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar por nome, host, usuário ou tag…"
+              className="h-10 w-full rounded-lg border border-border bg-bg pl-9 pr-3 text-[13px] text-fg placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
+            />
+          </div>
+          <Button variant="primary" onClick={openNew}>
+            <Plus size={16} /> Nova conexão
+          </Button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+          {filtered.length === 0 ? (
+            connections.length === 0 ? (
+              <EmptyState
+                icon={Monitor}
+                title="Nenhuma conexão ainda"
+                description="Crie sua primeira conexão RDP ou SSH. Você poderá organizá-las em grupos, marcar favoritas e conectar com um clique."
+                action={
+                  <Button variant="primary" onClick={openNew}>
+                    <Plus size={16} /> Nova conexão
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={SearchX}
+                title="Nada encontrado"
+                description="Nenhuma conexão corresponde à busca ou ao filtro de grupo atual."
+              />
+            )
+          ) : (
+            <div className="mx-auto flex max-w-3xl flex-col gap-1.5">
+              {filtered.map((c) => (
+                <ConnectionRow
+                  key={c.id}
+                  connection={c}
+                  selected={selectedId === c.id}
+                  onSelect={select}
+                  onConnect={handleConnect}
+                  onEdit={openEdit}
+                  onDelete={setPendingDelete}
+                  onToggleFavorite={toggleFavorite}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <ConnectionForm
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        editing={editing}
+      />
+      <Confirm
+        open={Boolean(pendingDelete)}
+        title="Excluir conexão"
+        message={`Remover “${pendingDelete?.name}”? A credencial salva também será apagada. Esta ação não pode ser desfeita.`}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
+    </div>
   );
 }
