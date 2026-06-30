@@ -49,9 +49,10 @@ export function FilePane({ side }: { side: Side }): JSX.Element {
   const transfer = useFiles((s) => s.transfer);
   const remote = useFiles((s) => s.remote);
 
-  const sshConns = useConnections((s) =>
-    s.connections.filter((c) => c.protocol === "ssh"),
-  );
+  // Filtrar FORA do seletor: um seletor que retorna .filter() devolve um array novo a
+  // cada render e dispara loop infinito no zustand v5 (tela branca).
+  const allConnections = useConnections((s) => s.connections);
+  const sshConns = allConnections.filter((c) => c.protocol === "ssh");
 
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");

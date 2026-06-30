@@ -6,16 +6,20 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useFiles, type Transfer } from "@/store/files";
+import { useConnections } from "@/store/connections";
 import { FilePane } from "./FilePane";
 import { formatSize } from "./paths";
 
 export function FilesView(): JSX.Element {
   const initLocal = useFiles((s) => s.initLocal);
   const transfers = useFiles((s) => s.transfers);
+  const connsLoaded = useConnections((s) => s.loaded);
+  const loadConns = useConnections((s) => s.load);
 
   useEffect(() => {
     void initLocal();
-  }, [initLocal]);
+    if (!connsLoaded) void loadConns();
+  }, [initLocal, connsLoaded, loadConns]);
 
   return (
     <div className="flex h-full flex-col">
