@@ -112,3 +112,31 @@ export interface PtyStatus {
   available: boolean;
   reason: string | null;
 }
+
+// ---- Arquivos (SFTP / fs local) ----
+
+export type FileKind = "dir" | "file" | "link";
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  kind: FileKind;
+  size: number;
+  /** ISO; ausente quando indisponível. */
+  modified?: string;
+}
+
+export interface DirListing {
+  path: string;
+  entries: FileEntry[];
+}
+
+export interface SftpOpenResult {
+  /** Diretório inicial (home) resolvido no servidor. */
+  home: string;
+}
+
+export interface TransferProgress {
+  transferred: number;
+  total: number;
+}

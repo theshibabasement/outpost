@@ -7,8 +7,11 @@ import { SafeStorageEncryptor } from "./services/SafeStorageEncryptor";
 import { RdpLauncher } from "./services/RdpLauncher";
 import { SshService } from "./services/SshService";
 import { LocalPtyService } from "./services/LocalPtyService";
+import { LocalFsService } from "./services/LocalFsService";
+import { SftpService } from "./services/SftpService";
 import { registerDataIpc } from "./ipc/registerIpc";
 import { registerTerminalIpc } from "./ipc/registerTerminalIpc";
+import { registerFilesIpc } from "./ipc/registerFilesIpc";
 import { connectionsPath, vaultPath } from "./util/paths";
 
 const RENDERER_URL = process.env["ELECTRON_RENDERER_URL"];
@@ -77,15 +80,19 @@ async function bootstrap(): Promise<void> {
   const rdp = new RdpLauncher();
   const ssh = new SshService();
   const pty = new LocalPtyService();
+  const localFs = new LocalFsService();
+  const sftp = new SftpService();
   await Promise.all([store.load(), vault.load()]);
 
   registerWindowIpc();
   registerDataIpc({ store, vault, rdp });
   registerTerminalIpc({ store, vault, ssh, pty });
+  registerFilesIpc({ store, vault, fs: localFs, sftp });
 
   app.on("before-quit", () => {
     ssh.closeAll();
     pty.closeAll();
+    sftp.closeAll();
   });
 
   const win = createWindow();

@@ -1,15 +1,25 @@
 import { IPC } from "@shared/ipc-contract";
 import type {
   Connection,
+  DirListing,
   Group,
   GroupInput,
   ImportResult,
   PtyOpenPayload,
   PtyStatus,
   SaveConnectionPayload,
+  SftpOpenResult,
   SshOpenPayload,
+  TransferProgress,
   VaultStatus,
 } from "@shared/types";
+
+interface TransferRequest {
+  sessionId: string;
+  remote: string;
+  local: string;
+  transferId: string;
+}
 
 // Fachada tipada sobre window.api. O renderer chama estes helpers, nunca strings cruas.
 // Segredos nunca são lidos pelo renderer — o cofre só expõe status/unlock/setMaster.
@@ -90,5 +100,44 @@ export const ipc = {
       window.api.on(`${IPC.pty.data}:${id}`, (chunk) => cb(chunk as string)),
     onExit: (id: string, cb: () => void) =>
       window.api.on(`${IPC.pty.exit}:${id}`, () => cb()),
+  },
+
+  fs: {
+    home: () => window.api.invoke(IPC.fs.home) as Promise<string>,
+    drives: () => window.api.invoke(IPC.fs.drives) as Promise<string[]>,
+    list: (path: string) =>
+      window.api.invoke(IPC.fs.list, path) as Promise<DirListing>,
+    mkdir: (path: string) =>
+      window.api.invoke(IPC.fs.mkdir, path) as Promise<void>,
+    rename: (from: string, to: string) =>
+      window.api.invoke(IPC.fs.rename, from, to) as Promise<void>,
+    remove: (path: string, isDir: boolean) =>
+      window.api.invoke(IPC.fs.remove, path, isDir) as Promise<void>,
+  },
+
+  sftp: {
+    open: (id: string, connectionId: string) =>
+      window.api.invoke(IPC.sftp.open, {
+        id,
+        connectionId,
+      }) as Promise<SftpOpenResult>,
+    list: (id: string, path: string) =>
+      window.api.invoke(IPC.sftp.list, id, path) as Promise<DirListing>,
+    mkdir: (id: string, path: string) =>
+      window.api.invoke(IPC.sftp.mkdir, id, path) as Promise<void>,
+    rename: (id: string, from: string, to: string) =>
+      window.api.invoke(IPC.sftp.rename, id, from, to) as Promise<void>,
+    remove: (id: string, path: string, isDir: boolean) =>
+      window.api.invoke(IPC.sftp.remove, id, path, isDir) as Promise<void>,
+    close: (id: string) =>
+      window.api.invoke(IPC.sftp.close, id) as Promise<void>,
+    upload: (req: TransferRequest) =>
+      window.api.invoke(IPC.sftp.upload, req) as Promise<void>,
+    download: (req: TransferRequest) =>
+      window.api.invoke(IPC.sftp.download, req) as Promise<void>,
+    onProgress: (transferId: string, cb: (p: TransferProgress) => void) =>
+      window.api.on(`${IPC.sftp.progress}:${transferId}`, (p) =>
+        cb(p as TransferProgress),
+      ),
   },
 };

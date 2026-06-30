@@ -51,6 +51,26 @@ export const IPC = {
     data: "pty:data",
     exit: "pty:exit",
   },
+  fs: {
+    home: "fs:home",
+    drives: "fs:drives",
+    list: "fs:list",
+    mkdir: "fs:mkdir",
+    rename: "fs:rename",
+    remove: "fs:remove",
+  },
+  sftp: {
+    open: "sftp:open",
+    list: "sftp:list",
+    mkdir: "sftp:mkdir",
+    rename: "sftp:rename",
+    remove: "sftp:remove",
+    upload: "sftp:upload",
+    download: "sftp:download",
+    close: "sftp:close",
+    // Evento de progresso usa o sufixo `:${transferId}`.
+    progress: "sftp:progress",
+  },
 } as const;
 
 type Leaf<T> =
