@@ -32,6 +32,15 @@ sem PTY (pipes via child_process) — mais simples de empacotar, porém terminal
 degradado (sem ConPTY, sem apps full-screen). Hoje: manter `node-pty` com degradação
 graciosa (já implementado: se o binário não casar, a aba orienta `npm run rebuild`).
 
+## Arquivos
+
+- **Transferência de pastas (recursiva)** no SFTP — hoje só arquivos. Implementar walk +
+  mkdir + transferência por arquivo.
+- **Painel duplo via SMB para hosts RDP/Windows** — o lado remoto poderia falar SMB
+  (`\\host\share`) com autenticação `net use` e listagem de shares, espelhando o painel SFTP.
+  Hoje o essencial já é coberto por: redirecionamento de disco RDP (`\\tsclient`), área de
+  transferência, e navegação UNC no painel local. Logo, **baixa prioridade / YAGNI**.
+
 ## Refinamentos de UX (pós-feedback, não bloqueiam fases)
 
 - **Resize dos painéis à esquerda** (sidebar de navegação e rail de grupos com largura
