@@ -93,6 +93,9 @@ export function TerminalSession({
       });
 
     const ro = new ResizeObserver(() => {
+      // Nunca ajustar com o container oculto/sem tamanho: o FitAddon reduziria a
+      // poucas colunas e reflowaria o histórico (margem direita "quebrada").
+      if (host.clientWidth === 0 || host.clientHeight === 0) return;
       try {
         fit.fit();
         if (isSsh) void ipc.ssh.resize(tab.id, term.cols, term.rows);

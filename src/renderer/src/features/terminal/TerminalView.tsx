@@ -177,7 +177,9 @@ export function TerminalView(): JSX.Element {
           tabs.map((t) => (
             <div
               key={t.id}
-              className={`absolute inset-0 p-2 ${t.id === activeId ? "" : "hidden"}`}
+              className={`absolute inset-0 p-2 ${
+                t.id === activeId ? "z-10" : "invisible pointer-events-none"
+              }`}
             >
               <TerminalSession tab={t} active={t.id === activeId} />
             </div>
