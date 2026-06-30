@@ -137,9 +137,13 @@ export function ConnectionForm({
           : undefined,
     };
 
+    // Remove quebras de linha que entram por colagem (o cliente ssh do Windows as
+    // ignora, mas o ssh2 as trata como parte da senha). Espaços são preservados.
+    const secret = f.password.replace(/[\r\n]/g, "") || undefined;
+
     setSaving(true);
     try {
-      await save({ connection: input, secret: f.password || undefined });
+      await save({ connection: input, secret });
       toast.ok(editing ? "Conexão atualizada." : "Conexão criada.");
       onClose();
     } catch {

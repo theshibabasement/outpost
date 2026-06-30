@@ -28,6 +28,7 @@ export function ConnectionsView(): JSX.Element {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Connection | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Connection | null>(null);
+  const [protocol, setProtocol] = useState<"all" | "rdp" | "ssh">("all");
 
   useEffect(() => {
     if (!loaded) void load();
@@ -36,6 +37,7 @@ export function ConnectionsView(): JSX.Element {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return connections.filter((c) => {
+      if (protocol !== "all" && c.protocol !== protocol) return false;
       if (activeGroupId === FAVORITES && !c.favorite) return false;
       if (
         activeGroupId &&
@@ -51,7 +53,7 @@ export function ConnectionsView(): JSX.Element {
         c.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [connections, activeGroupId, query]);
+  }, [connections, activeGroupId, query, protocol]);
 
   const openNew = (): void => {
     setEditing(null);
@@ -118,6 +120,27 @@ export function ConnectionsView(): JSX.Element {
               placeholder="Buscar por nome, host, usuário ou tag…"
               className="h-10 w-full rounded-lg border border-border bg-bg pl-9 pr-3 text-[13px] text-fg placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
+          </div>
+          <div className="flex shrink-0 items-center rounded-lg border border-border bg-bg p-0.5">
+            {(
+              [
+                ["all", "Todos"],
+                ["rdp", "RDP"],
+                ["ssh", "SSH"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setProtocol(key)}
+                className={`h-8 rounded-md px-2.5 text-[12px] font-medium transition-colors ${
+                  protocol === key
+                    ? "bg-elevated text-fg"
+                    : "text-faint hover:text-muted"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <Button variant="secondary" onClick={() => void handleImport()}>
             <Import size={16} /> Importar .rdp

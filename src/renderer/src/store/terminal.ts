@@ -21,6 +21,7 @@ interface TerminalState {
   setStatus: (id: string, status: TermStatus, error?: string) => void;
   setActive: (id: string) => void;
   close: (id: string) => void;
+  reorderTabs: (orderedIds: string[]) => void;
 }
 
 let localCount = 0;
@@ -61,6 +62,14 @@ export const useTerminal = create<TerminalState>((set, get) => ({
     }),
 
   setActive: (id) => set({ activeId: id }),
+
+  reorderTabs: (orderedIds) => {
+    const byId = new Map(get().tabs.map((t) => [t.id, t]));
+    const next = orderedIds
+      .map((id) => byId.get(id))
+      .filter((t): t is TermTab => t !== undefined);
+    set({ tabs: next });
+  },
 
   close: (id) => {
     const tabs = get().tabs;

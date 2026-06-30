@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { Plus, X, SquareTerminal, Server, TerminalSquare } from "lucide-react";
 import type { PtyStatus } from "@shared/types";
 import { ipc } from "@/lib/ipc";
@@ -21,8 +21,33 @@ export function TerminalView(): JSX.Element {
   const setActive = useTerminal((s) => s.setActive);
   const openLocal = useTerminal((s) => s.openLocal);
   const close = useTerminal((s) => s.close);
+  const reorderTabs = useTerminal((s) => s.reorderTabs);
 
   const [pty, setPty] = useState<PtyStatus>({ available: true, reason: null });
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropEdge, setDropEdge] = useState<{
+    id: string;
+    after: boolean;
+  } | null>(null);
+
+  const clearDnd = (): void => {
+    setDragId(null);
+    setDropEdge(null);
+  };
+
+  const onTabDrop = (e: DragEvent, targetId: string): void => {
+    e.preventDefault();
+    const src = e.dataTransfer.getData("application/x-outpost-term-tab");
+    if (src && src !== targetId) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const after = e.clientX - rect.left >= rect.width / 2;
+      const ids = tabs.map((t) => t.id).filter((x) => x !== src);
+      const idx = ids.indexOf(targetId);
+      ids.splice(after ? idx + 1 : idx, 0, src);
+      reorderTabs(ids);
+    }
+    clearDnd();
+  };
 
   useEffect(() => {
     ipc.pty
@@ -48,16 +73,50 @@ export function TerminalView(): JSX.Element {
         {tabs.map((t) => {
           const isActive = t.id === activeId;
           const Icon = t.kind === "ssh" ? Server : TerminalSquare;
+          const showLine = dropEdge?.id === t.id;
           return (
             <div
               key={t.id}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("application/x-outpost-term-tab", t.id);
+                e.dataTransfer.effectAllowed = "move";
+                setDragId(t.id);
+              }}
+              onDragEnd={clearDnd}
+              onDragOver={(e) => {
+                if (
+                  !e.dataTransfer.types.includes(
+                    "application/x-outpost-term-tab",
+                  )
+                )
+                  return;
+                if (dragId === t.id) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                const rect = e.currentTarget.getBoundingClientRect();
+                setDropEdge({
+                  id: t.id,
+                  after: e.clientX - rect.left >= rect.width / 2,
+                });
+              }}
+              onDrop={(e) => onTabDrop(e, t.id)}
               onClick={() => setActive(t.id)}
-              className={`group flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg border px-2.5 text-[12.5px] transition-colors ${
+              className={`group relative flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg border px-2.5 text-[12.5px] transition-colors ${
+                dragId === t.id ? "opacity-40" : ""
+              } ${
                 isActive
                   ? "border-border bg-elevated text-fg"
                   : "border-transparent text-muted hover:bg-elevated/60 hover:text-fg"
               }`}
             >
+              {showLine ? (
+                <span
+                  className={`pointer-events-none absolute top-1 bottom-1 w-0.5 rounded-full bg-accent ${
+                    dropEdge?.after ? "-right-0.5" : "-left-0.5"
+                  }`}
+                />
+              ) : null}
               <span
                 className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[t.status]}`}
               />
