@@ -1,0 +1,49 @@
+name: Feature
+description: Sugerir uma funcionalidade ou melhoria
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema
+      description: O que hoje é chato, lento ou impossível? Descreva a situação real.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposta
+      description: Como você imagina isso funcionando no app.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - Conexões
+        - RDP
+        - SSH / terminal
+        - Terminal local
+        - Arquivos (SFTP/SMB)
+        - Cofre / senha-mestra
+        - Atualização / instalador
+        - Outra
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas
+      description: Outra ferramenta que já resolve, ou um contorno que você usa hoje.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmações
+      options:
+        - label: Procurei nas issues abertas e no `docs/backlog.md` antes de abrir
+          required: true

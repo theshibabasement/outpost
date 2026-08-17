@@ -1,0 +1,81 @@
+name: Bug
+description: Algo não funciona como deveria
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vulnerabilidade de segurança **não** vai aqui — use o
+        [SECURITY.md](https://github.com/theshibabasement/outpost/blob/main/SECURITY.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: Versão do Outpost
+      description: Aparece na barra de status e na tela Configurações.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - Conexões
+        - RDP
+        - SSH / terminal
+        - Terminal local
+        - Arquivos (SFTP/SMB)
+        - Cofre / senha-mestra
+        - Atualização / instalador
+        - Outra
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: O que aconteceu
+      description: Inclua a mensagem de erro exata, se houver.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Como reproduzir
+      placeholder: |
+        1. Abrir aba Arquivos
+        2. Conectar em host SFTP
+        3. Arrastar arquivo de 2 GB
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: O que era esperado
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows
+      placeholder: "Windows 11 Pro 24H2"
+    validations:
+      required: true
+
+  - type: input
+    id: remote
+    attributes:
+      label: Host remoto (quando relevante)
+      description: SO e versão do servidor, tipo de autenticação.
+      placeholder: "Ubuntu 24.04, OpenSSH 9.6, chave ed25519"
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Contexto adicional
+      description: Prints, log do console do DevTools (Ctrl+Shift+I), o que já tentou.

@@ -1,9 +1,28 @@
+<div align="center">
+
 # Outpost
 
-Hub de acesso remoto para Windows — **RDP**, **SSH** (terminal embutido), **terminal local**
-e **transferência de arquivos** (SFTP/SMB), com visual moderno de console de operador.
+**Hub de acesso remoto para Windows** — RDP, SSH, terminal local e transferência de arquivos
+em um único app, com visual de console de operador.
 
-> Desktop app em Electron. Sem servidor/serviço separado: tudo roda no próprio app.
+[![Release](https://img.shields.io/github/v/release/theshibabasement/outpost?label=release&color=0ea5e9)](https://github.com/theshibabasement/outpost/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/theshibabasement/outpost/total?color=22c55e)](https://github.com/theshibabasement/outpost/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Windows](https://img.shields.io/badge/plataforma-Windows%2010%2F11-0078d4)](https://github.com/theshibabasement/outpost/releases/latest)
+[![CI](https://github.com/theshibabasement/outpost/actions/workflows/ci.yml/badge.svg)](https://github.com/theshibabasement/outpost/actions/workflows/ci.yml)
+
+</div>
+
+> Desktop app em Electron. Sem servidor nem serviço separado: tudo roda no próprio app, os
+> dados ficam na máquina do usuário e as senhas no cofre cifrado por DPAPI.
+
+## Instalação
+
+Baixe o instalador em **[Releases](https://github.com/theshibabasement/outpost/releases/latest)**
+(`Outpost Setup <versão>.exe`) e execute. Requer **Windows 10 ou 11**.
+
+O app verifica atualizações nas Releases ao abrir, baixa em segundo plano e instala ao fechar —
+sem passo manual. Suas conexões e o cofre ficam em `%APPDATA%/Outpost` e sobrevivem a upgrades.
 
 ## Recursos
 
@@ -13,6 +32,7 @@ e **transferência de arquivos** (SFTP/SMB), com visual moderno de console de op
   texto no `.rdp`. Opções de resolução, multimonitor, redirecionamento de disco/clipboard.
 - **SSH/terminal** embutido (xterm.js + ssh2), abas reordenáveis por arraste. Suporta senha
   (inclui `keyboard-interactive`/PAM) e chave. **Terminal local** (PowerShell/cmd) via node-pty.
+  Menu de contexto e atalhos de copiar/colar (`Ctrl+Shift+C` / `Ctrl+Shift+V`).
 - **Arquivos**: painel duplo local ⇄ remoto (SFTP), criar pasta, renomear, excluir, e
   transferir por arraste com barra de progresso. Caminhos UNC/SMB no painel local.
 - **Cofre de credenciais**: senhas cifradas com **DPAPI** (`safeStorage`) + senha-mestra
@@ -30,6 +50,8 @@ npm run typecheck  # checagem de tipos
 Stack: Electron · electron-vite · React + TypeScript · Tailwind · Zustand · xterm.js · ssh2 ·
 node-pty · Vitest. Design system em `docs/design/outpost-design-system.md`.
 
+Antes de abrir um PR, leia o **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
 ## Build do instalador
 
 ```bash
@@ -38,6 +60,27 @@ npm run dist       # gera dist/Outpost Setup <versao>.exe (instalador NSIS)
 ```
 
 O usuário final **não** precisa de nada disso — o instalador embute o binário nativo.
+
+### Publicar uma nova versão
+
+1. Bump do `version` no `package.json` (única fonte: nome do instalador, `app.getVersion()`
+   e a versão exibida na UI vêm dele) e atualize o `CHANGELOG.md`.
+2. Commit + tag: `git tag v<versao> && git push origin main --tags`.
+3. O workflow **release** builda no runner Windows e publica o instalador, o `.blockmap` e o
+   `latest.yml` na Release da tag. Manualmente: `npm run dist:publish` com `GH_TOKEN` no
+   ambiente.
+
+O `latest.yml` é o que o `electron-updater` lê — Release sem ele não atualiza ninguém.
+
+O instalador **atualiza no lugar**: mesmo `appId` (`com.outpost.app`) e mesmo `productName`,
+então o NSIS reaproveita o diretório da instalação anterior e os atalhos, sem instalar lado a
+lado. Alterar `appId`/`productName` quebraria isso — nova versão viraria segunda instalação.
+
+Dados do usuário ficam em `%APPDATA%/Outpost` (`connections.json`, `vault.json`), fora do
+diretório de instalação, e sobrevivem a upgrade e desinstalação
+(`nsis.deleteAppDataOnUninstall: false`). Se uma build antiga encontrar arquivo escrito por
+uma versão mais nova (schema futuro), ela renomeia para `<arquivo>.v<n>.bak` e começa vazia
+em vez de sobrescrever — nada de perda silenciosa de credenciais.
 
 ### Pré-requisitos do `npm run rebuild` (apenas na máquina de build)
 
@@ -54,7 +97,15 @@ build funciona em qualquer toolset/CI. Detalhes em `docs/backlog.md`.
 
 ## Documentação
 
-- `docs/specs/` — spec/design da feature.
+Índice completo em **[docs/README.md](docs/README.md)**.
+
+- `docs/specs/` — spec/design das features.
 - `docs/plans/` — plano de implementação por fases.
 - `docs/design/outpost-design-system.md` — marca, logo e design system.
 - `docs/backlog.md` — itens futuros e decisões.
+- `CHANGELOG.md` — o que mudou em cada versão.
+- `SECURITY.md` — como reportar vulnerabilidade e como as credenciais são tratadas.
+
+## Licença
+
+[MIT](LICENSE) © jsgabriel

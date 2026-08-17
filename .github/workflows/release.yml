@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm test
+
+      # node-pty precisa do ABI do Electron, não do Node do runner.
+      - name: Rebuild nativos para o Electron
+        run: npm run rebuild
+
+      # Publica instalador, .blockmap e latest.yml na Release da tag.
+      # O latest.yml é o que o electron-updater consulta — sem ele ninguém atualiza.
+      - name: Build e publicação
+        run: npm run dist:publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Anexar artefatos ao job (diagnóstico)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest.yml
+          if-no-files-found: warn
+          retention-days: 7

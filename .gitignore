@@ -5,3 +5,8 @@ dist/
 .DS_Store
 .vite/
 .eslintcache
+
+# Ferramentas locais de desenvolvimento (índices, caches de agentes)
+.tokensave/
+.serena/
+.claude/
