@@ -36,7 +36,7 @@ export function StatusBar(): JSX.Element {
         <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
         <span>{label}</span>
       </div>
-      <span className="tabular-nums">Outpost v0.1.0</span>
+      <span className="tabular-nums">Outpost v{__APP_VERSION__}</span>
     </footer>
   );
 }

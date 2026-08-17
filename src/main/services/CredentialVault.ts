@@ -24,13 +24,16 @@ interface VaultFile {
 
 const VERIFY_CONST = Buffer.from("outpost-verify-v1");
 
+/** Formato atual do cofre. Bump só quando a leitura antiga deixar de servir. */
+export const VAULT_SCHEMA_VERSION = 1;
+
 /**
  * Cofre de credenciais. Cada segredo é cifrado por DPAPI (Encryptor). Com senha-mestra
  * ativa, há uma camada adicional AES-256-GCM (chave derivada por scrypt) sobre o segredo
  * antes do DPAPI — o cofre fica "bloqueado" até `unlock` fornecer a senha correta.
  */
 export class CredentialVault {
-  private file: VaultFile = { version: 1, entries: {} };
+  private file: VaultFile = { version: VAULT_SCHEMA_VERSION, entries: {} };
   private masterKey: Buffer | null = null;
 
   constructor(
@@ -42,15 +45,24 @@ export class CredentialVault {
     try {
       const raw = await fs.readFile(this.filePath, "utf8");
       const parsed = JSON.parse(raw) as Partial<VaultFile>;
+      const version = parsed.version ?? VAULT_SCHEMA_VERSION;
+      if (version > VAULT_SCHEMA_VERSION) {
+        // Cofre de uma versão mais nova: preserva o arquivo antes de recomeçar
+        // vazio. Sem isso, o primeiro save destruiria segredos irrecuperáveis.
+        await fs.rename(this.filePath, `${this.filePath}.v${version}.bak`);
+        this.file = { version: VAULT_SCHEMA_VERSION, entries: {} };
+        this.masterKey = null;
+        return;
+      }
       this.file = {
-        version: 1,
+        version: VAULT_SCHEMA_VERSION,
         salt: parsed.salt,
         verifier: parsed.verifier,
         entries: parsed.entries ?? {},
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      this.file = { version: 1, entries: {} };
+      this.file = { version: VAULT_SCHEMA_VERSION, entries: {} };
     }
     this.masterKey = null;
   }

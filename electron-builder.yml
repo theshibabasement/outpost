@@ -5,6 +5,13 @@ copyright: Copyright © 2026
 directories:
   output: dist
 
+# Origem das atualizações: assets da Release (o electron-builder gera o latest.yml
+# que o electron-updater lê). Repositório público — nenhum token no cliente.
+publish:
+  provider: github
+  owner: theshibabasement
+  repo: outpost
+
 # Não recompilar nativos no empacotamento: usamos o node-pty já compilado por
 # `npm run rebuild` (evita a build do winpty durante o packaging).
 npmRebuild: false
@@ -35,9 +42,13 @@ win:
   # PNG 512x512 — o electron-builder gera o .ico (o icon.ico fornecido era pequeno demais).
   icon: assets/brand/icon.png
 
+# appId e productName são a identidade da instalação: mudá-los faz a próxima versão
+# instalar lado a lado em vez de atualizar a existente.
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Outpost
+  # Upgrade não deve tocar em %APPDATA%/Outpost (conexões e cofre).
+  deleteAppDataOnUninstall: false

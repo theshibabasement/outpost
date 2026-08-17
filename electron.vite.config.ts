@@ -1,6 +1,13 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
+
+// Versão exibida na UI vem do package.json — mesma fonte que o electron-builder
+// usa para nomear o instalador, então nunca divergem entre releases.
+const { version } = JSON.parse(
+  readFileSync(resolve("package.json"), "utf8"),
+) as { version: string };
 
 export default defineConfig({
   main: {
@@ -24,6 +31,7 @@ export default defineConfig({
       },
     },
     plugins: [react()],
+    define: { __APP_VERSION__: JSON.stringify(version) },
     build: {
       rollupOptions: {
         input: { index: resolve("src/renderer/index.html") },

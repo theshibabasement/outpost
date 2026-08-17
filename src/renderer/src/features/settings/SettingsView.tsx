@@ -211,7 +211,7 @@ export function SettingsView(): JSX.Element {
             Outpost
           </p>
           <p className="text-[12px] text-muted">
-            Hub de acesso remoto · v0.1.0 · RDP · SSH · SFTP
+            Hub de acesso remoto · v{__APP_VERSION__} · RDP · SSH · SFTP
           </p>
         </div>
       </section>
