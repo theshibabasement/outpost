@@ -67,8 +67,13 @@ O usuário final **não** precisa de nada disso — o instalador embute o binár
    e a versão exibida na UI vêm dele) e atualize o `CHANGELOG.md`.
 2. Commit + tag: `git tag v<versao> && git push origin main --tags`.
 3. O workflow **release** builda no runner Windows e publica o instalador, o `.blockmap` e o
-   `latest.yml` na Release da tag. Manualmente: `npm run dist:publish` com `GH_TOKEN` no
-   ambiente.
+   `latest.yml` na Release da tag.
+
+Alternativa manual, a partir da sua máquina: `GH_TOKEN=$(gh auth token) npm run dist:publish`
+cria a Release como *draft*; publique com
+`gh release edit v<versao> --draft=false --latest`. Use **um caminho ou o outro** — se a
+Release da tag já existir publicada, a execução do workflow tenta subir os mesmos assets e
+falha.
 
 O `latest.yml` é o que o `electron-updater` lê — Release sem ele não atualiza ninguém.
 
