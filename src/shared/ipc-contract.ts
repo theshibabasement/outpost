@@ -5,6 +5,10 @@ export const IPC = {
   app: {
     ping: "app:ping",
   },
+  clipboard: {
+    read: "clipboard:read",
+    write: "clipboard:write",
+  },
   window: {
     minimize: "window:minimize",
     toggleMaximize: "window:toggle-maximize",

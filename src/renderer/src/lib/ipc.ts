@@ -26,6 +26,12 @@ interface TransferRequest {
 export const ipc = {
   ping: () => window.api.invoke(IPC.app.ping) as Promise<string>,
 
+  clipboard: {
+    read: () => window.api.invoke(IPC.clipboard.read) as Promise<string>,
+    write: (text: string) =>
+      window.api.invoke(IPC.clipboard.write, text) as Promise<void>,
+  },
+
   window: {
     minimize: () => window.api.invoke(IPC.window.minimize),
     toggleMaximize: () =>

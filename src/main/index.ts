@@ -1,5 +1,6 @@
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, shell } from "electron";
 import { join } from "node:path";
+import { autoUpdater } from "electron-updater";
 import { IPC } from "@shared/ipc-contract";
 import { ConnectionStore } from "./services/ConnectionStore";
 import { CredentialVault } from "./services/CredentialVault";
@@ -61,6 +62,12 @@ function createWindow(): BrowserWindow {
 function registerWindowIpc(): void {
   ipcMain.handle(IPC.app.ping, () => "pong");
 
+  ipcMain.handle(IPC.clipboard.read, () => clipboard.readText());
+
+  ipcMain.handle(IPC.clipboard.write, (_e, text: string) => {
+    clipboard.writeText(text);
+  });
+
   ipcMain.handle(IPC.window.minimize, (e) => {
     BrowserWindow.fromWebContents(e.sender)?.minimize();
   });
@@ -103,6 +110,15 @@ async function bootstrap(): Promise<void> {
   });
 
   const win = createWindow();
+
+  // Atualização automática pelas Releases do GitHub. Só na build empacotada —
+  // em dev não existe latest.yml. Baixa em segundo plano, instala ao sair e
+  // avisa pela notificação do SO; falha de rede é silenciosa de propósito.
+  if (app.isPackaged) {
+    void autoUpdater.checkForUpdatesAndNotify().catch(() => {
+      // sem rede ou sem release publicada
+    });
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

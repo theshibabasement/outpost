@@ -1,10 +1,32 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { ipc } from "@/lib/ipc";
 import { useTerminal, type TermTab } from "@/store/terminal";
 import { xtermTheme } from "./xtermTheme";
+
+// Helpers no escopo do módulo: são estáveis, então podem ser usados dentro do
+// efeito de montagem sem entrar nas dependências dele.
+async function copySelection(term: Terminal): Promise<void> {
+  const sel = term.getSelection();
+  if (!sel) return;
+  await ipc.clipboard.write(sel);
+  term.clearSelection();
+}
+
+// Clipboard vem do main: navigator.clipboard.readText() depende de permissão no
+// Electron. term.paste respeita o bracketed paste do shell.
+async function pasteClipboard(term: Terminal): Promise<void> {
+  const text = await ipc.clipboard.read();
+  if (text) term.paste(text);
+}
+
+interface MenuState {
+  x: number;
+  y: number;
+  hasSelection: boolean;
+}
 
 export function TerminalSession({
   tab,
@@ -17,6 +39,7 @@ export function TerminalSession({
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const setStatus = useTerminal((s) => s.setStatus);
+  const [menu, setMenu] = useState<MenuState | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -42,6 +65,25 @@ export function TerminalSession({
     }
     termRef.current = term;
     fitRef.current = fit;
+
+    // Ctrl+Shift+C / Ctrl+Shift+V e Shift+Insert não chegam ao shell: são
+    // atalhos do terminal (Ctrl+C sozinho continua enviando SIGINT).
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== "keydown") return true;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey && e.shiftKey && key === "c") {
+        void copySelection(term);
+        return false;
+      }
+      const paste =
+        (e.ctrlKey && e.shiftKey && key === "v") ||
+        (e.shiftKey && key === "insert");
+      if (paste) {
+        void pasteClipboard(term);
+        return false;
+      }
+      return true;
+    });
 
     const isSsh = tab.kind === "ssh";
     const unsubs: Array<() => void> = [];
@@ -131,5 +173,115 @@ export function TerminalSession({
     return () => window.clearTimeout(t);
   }, [active]);
 
-  return <div ref={hostRef} className="h-full w-full" />;
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
+
+  const openMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+    const term = termRef.current;
+    if (!term) return;
+    setMenu({ x: e.clientX, y: e.clientY, hasSelection: term.hasSelection() });
+  };
+
+  const run = (action: (term: Terminal) => void | Promise<void>) => () => {
+    const term = termRef.current;
+    setMenu(null);
+    if (!term) return;
+    void Promise.resolve(action(term)).finally(() => term.focus());
+  };
+
+  return (
+    <>
+      <div ref={hostRef} className="h-full w-full" onContextMenu={openMenu} />
+      {menu ? (
+        <TerminalMenu
+          menu={menu}
+          onClose={() => setMenu(null)}
+          onCopy={run(copySelection)}
+          onPaste={run(pasteClipboard)}
+          onSelectAll={run((t) => t.selectAll())}
+          onClear={run((t) => t.clear())}
+        />
+      ) : null}
+    </>
+  );
+}
+
+const MENU_WIDTH = 208;
+const MENU_HEIGHT = 148;
+
+function TerminalMenu({
+  menu,
+  onClose,
+  onCopy,
+  onPaste,
+  onSelectAll,
+  onClear,
+}: {
+  menu: MenuState;
+  onClose: () => void;
+  onCopy: () => void;
+  onPaste: () => void;
+  onSelectAll: () => void;
+  onClear: () => void;
+}): JSX.Element {
+  // Mantém o menu dentro da janela quando o clique é perto da borda.
+  const left = Math.min(menu.x, window.innerWidth - MENU_WIDTH - 8);
+  const top = Math.min(menu.y, window.innerHeight - MENU_HEIGHT - 8);
+
+  return (
+    <div
+      className="fixed inset-0 z-[60]"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="absolute inset-0" onPointerDown={onClose} />
+      <div
+        role="menu"
+        aria-label="Ações do terminal"
+        style={{ left, top, width: MENU_WIDTH }}
+        className="rise absolute rounded-xl border border-border bg-panel p-1 shadow-panel"
+      >
+        <MenuItem
+          label="Copiar"
+          hint="Ctrl+Shift+C"
+          disabled={!menu.hasSelection}
+          onClick={onCopy}
+        />
+        <MenuItem label="Colar" hint="Ctrl+Shift+V" onClick={onPaste} />
+        <div className="my-1 h-px bg-border" />
+        <MenuItem label="Selecionar tudo" onClick={onSelectAll} />
+        <MenuItem label="Limpar" onClick={onClear} />
+      </div>
+    </div>
+  );
+}
+
+function MenuItem({
+  label,
+  hint,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}): JSX.Element {
+  return (
+    <button
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex w-full items-center justify-between gap-4 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-fg transition-colors hover:bg-elevated disabled:pointer-events-none disabled:opacity-40"
+    >
+      <span>{label}</span>
+      {hint ? <span className="text-[11px] text-muted">{hint}</span> : null}
+    </button>
+  );
 }
