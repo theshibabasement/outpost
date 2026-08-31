@@ -9,6 +9,7 @@ import type {
   PtyStatus,
   SaveConnectionPayload,
   SftpOpenResult,
+  SshKeyInfo,
   SshOpenPayload,
   TransferProgress,
   VaultStatus,
@@ -76,6 +77,11 @@ export const ipc = {
   },
 
   ssh: {
+    listKeys: () =>
+      window.api.invoke(IPC.ssh.listKeys) as Promise<SshKeyInfo[]>,
+    /** Abre o seletor de arquivos do SO; null quando o usuário cancela. */
+    pickKey: () =>
+      window.api.invoke(IPC.ssh.pickKey) as Promise<SshKeyInfo | null>,
     open: (p: SshOpenPayload) =>
       window.api.invoke(IPC.ssh.open, p) as Promise<void>,
     write: (id: string, data: string) =>

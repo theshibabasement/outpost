@@ -5,7 +5,11 @@ import type { Connection } from "@shared/types";
  * Constrói a configuração de conexão do ssh2 a partir de uma conexão e do segredo
  * (senha ou chave privada). Função pura, testável sem rede.
  */
-export function buildSshConfig(c: Connection, secret?: string): ConnectConfig {
+export function buildSshConfig(
+  c: Connection,
+  secret?: string,
+  passphrase?: string,
+): ConnectConfig {
   const cfg: ConnectConfig = {
     host: c.host,
     port: c.port,
@@ -17,6 +21,7 @@ export function buildSshConfig(c: Connection, secret?: string): ConnectConfig {
   const method = c.ssh?.authMethod ?? "password";
   if (method === "key" && secret) {
     cfg.privateKey = secret;
+    if (passphrase) cfg.passphrase = passphrase;
   } else if (method === "agent") {
     cfg.agent =
       process.env["SSH_AUTH_SOCK"] ?? "\\\\.\\pipe\\openssh-ssh-agent";

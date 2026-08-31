@@ -13,6 +13,13 @@ interface Session {
   stream: ClientChannel;
 }
 
+export interface SshCredentials {
+  /** Senha ou conteúdo da chave privada, conforme o método de autenticação. */
+  secret?: string;
+  /** Passphrase da chave privada, quando ela for cifrada. */
+  passphrase?: string;
+}
+
 /**
  * Gerencia sessões SSH (ssh2). Cada sessão abre um shell PTY e transmite os dados via
  * callbacks injetados (a camada de IPC os liga ao renderer). `open` resolve quando o
@@ -24,11 +31,12 @@ export class SshService {
   open(
     id: string,
     connection: Connection,
-    secret: string | undefined,
+    creds: SshCredentials,
     cols: number,
     rows: number,
     handlers: SshHandlers,
   ): Promise<void> {
+    const { secret, passphrase } = creds;
     return new Promise<void>((resolve, reject) => {
       const client = new Client();
       let ready = false;
@@ -74,7 +82,7 @@ export class SshService {
       });
 
       try {
-        client.connect(buildSshConfig(connection, secret));
+        client.connect(buildSshConfig(connection, secret, passphrase));
       } catch (err) {
         reject(err as Error);
       }

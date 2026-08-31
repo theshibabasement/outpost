@@ -53,6 +53,17 @@ describe("buildSshConfig", () => {
     expect(cfg.password).toBeUndefined();
   });
 
+  it("chave cifrada leva a passphrase junto", () => {
+    const cfg = buildSshConfig(conn("key"), "-----BEGIN KEY-----", "frase");
+    expect(cfg.privateKey).toBe("-----BEGIN KEY-----");
+    expect(cfg.passphrase).toBe("frase");
+  });
+
+  it("senha não vira passphrase", () => {
+    const cfg = buildSshConfig(conn("password"), "segredo", "frase");
+    expect(cfg.passphrase).toBeUndefined();
+  });
+
   it("autenticação por agente não usa senha nem chave", () => {
     const cfg = buildSshConfig(conn("agent"), "ignorado");
     expect(cfg.agent).toBeTruthy();

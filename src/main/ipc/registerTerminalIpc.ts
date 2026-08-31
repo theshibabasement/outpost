@@ -1,6 +1,17 @@
-import { ipcMain, type WebContents } from "electron";
+import { BrowserWindow, dialog, ipcMain, type WebContents } from "electron";
 import { IPC } from "@shared/ipc-contract";
-import type { PtyOpenPayload, PtyStatus, SshOpenPayload } from "@shared/types";
+import type {
+  PtyOpenPayload,
+  PtyStatus,
+  SshKeyInfo,
+  SshOpenPayload,
+} from "@shared/types";
+import {
+  inspectKeyFile,
+  listSshKeys,
+  passphraseRef,
+  sshDir,
+} from "../services/sshKeys";
 import type { ConnectionStore } from "../services/ConnectionStore";
 import type { CredentialVault } from "../services/CredentialVault";
 import type { SshService } from "../services/SshService";
@@ -25,6 +36,27 @@ export function registerTerminalIpc({
   ssh,
   pty,
 }: TerminalServices): void {
+  // ---- Chaves privadas ----
+  // Só metadados atravessam o IPC: o conteúdo da chave é lido no main, na hora
+  // de guardar no cofre.
+  ipcMain.handle(IPC.ssh.listKeys, (): Promise<SshKeyInfo[]> => listSshKeys());
+
+  ipcMain.handle(IPC.ssh.pickKey, async (e): Promise<SshKeyInfo | null> => {
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const result = await dialog.showOpenDialog(win!, {
+      title: "Selecionar chave privada",
+      defaultPath: sshDir(),
+      properties: ["openFile", "showHiddenFiles"],
+      filters: [{ name: "Todos os arquivos", extensions: ["*"] }],
+    });
+    const path = result.canceled ? undefined : result.filePaths[0];
+    if (!path) return null;
+
+    const info = await inspectKeyFile(path);
+    if (!info) throw new Error("Arquivo não é uma chave privada suportada.");
+    return info;
+  });
+
   // ---- SSH ----
   ipcMain.handle(IPC.ssh.open, async (e, payload: SshOpenPayload) => {
     const conn = store.getConnection(payload.connectionId);
@@ -32,6 +64,7 @@ export function registerTerminalIpc({
     if (conn.protocol !== "ssh") throw new Error("Conexão não é SSH");
 
     let secret: string | undefined;
+    let passphrase: string | undefined;
     if (
       conn.credentialRef &&
       vault.has(conn.credentialRef) &&
@@ -39,6 +72,8 @@ export function registerTerminalIpc({
     ) {
       try {
         secret = await vault.retrieve(conn.credentialRef);
+        const pRef = passphraseRef(conn.credentialRef);
+        if (vault.has(pRef)) passphrase = await vault.retrieve(pRef);
       } catch {
         // sem segredo acessível — ssh2 tentará e poderá falhar a autenticação
       }
@@ -46,7 +81,7 @@ export function registerTerminalIpc({
 
     const wc = e.sender;
     const id = payload.id;
-    await ssh.open(id, conn, secret, payload.cols, payload.rows, {
+    await ssh.open(id, conn, { secret, passphrase }, payload.cols, payload.rows, {
       onData: (chunk) => send(wc, `${IPC.ssh.data}:${id}`, chunk),
       onClose: () => send(wc, `${IPC.ssh.exit}:${id}`),
       onError: (msg) => send(wc, `${IPC.ssh.error}:${id}`, msg),

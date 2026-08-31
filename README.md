@@ -30,8 +30,10 @@ sem passo manual. Suas conexões e o cofre ficam em `%APPDATA%/Outpost` e sobrev
   protocolo, importar `.rdp`. Drag-and-drop de conexões para grupos.
 - **RDP** via cliente nativo (`mstsc`) com credencial pré-injetada (`cmdkey`) — sem senha em
   texto no `.rdp`. Opções de resolução, multimonitor, redirecionamento de disco/clipboard.
-- **SSH/terminal** embutido (xterm.js + ssh2), abas reordenáveis por arraste. Suporta senha
-  (inclui `keyboard-interactive`/PAM) e chave. **Terminal local** (PowerShell/cmd) via node-pty.
+- **SSH/terminal** embutido (xterm.js + ssh2), abas reordenáveis por arraste. Autenticação por
+  senha (inclui `keyboard-interactive`/PAM), por **chave privada** — importada de `~/.ssh` ou de
+  qualquer caminho, com passphrase — ou pelo agente SSH. **Terminal local** (PowerShell/cmd)
+  via node-pty.
   Menu de contexto e atalhos de copiar/colar (`Ctrl+Shift+C` / `Ctrl+Shift+V`).
 - **Arquivos**: painel duplo local ⇄ remoto (SFTP), criar pasta, renomear, excluir, e
   transferir por arraste com barra de progresso. Caminhos UNC/SMB no painel local.

@@ -18,7 +18,19 @@ export type SshAuthMethod = "password" | "key" | "agent";
 export interface SshOptions {
   authMethod: SshAuthMethod;
   privateKeyRef?: string;
+  /** Caminho de origem da chave importada — só para exibir na UI. */
+  privateKeyPath?: string;
   keepAliveSeconds?: number;
+}
+
+/** Chave privada encontrada no disco. Nunca carrega o conteúdo da chave. */
+export interface SshKeyInfo {
+  name: string;
+  path: string;
+  /** Protegida por passphrase. */
+  encrypted: boolean;
+  /** Tipo reportado pelo ssh2 (ssh-rsa, ssh-ed25519…); vazio se cifrada. */
+  type: string;
 }
 
 export interface Connection {
@@ -81,6 +93,13 @@ export interface SaveConnectionPayload {
   connection: ConnectionInput;
   /** Senha em claro a guardar no cofre; ausente = não alterar a credencial. */
   secret?: string;
+  /**
+   * Caminho da chave privada a importar. O conteúdo é lido no main e vai direto
+   * ao cofre — o renderer manda só o caminho, nunca vê a chave.
+   */
+  keyPath?: string;
+  /** Passphrase da chave privada; guardada no cofre ao lado dela. */
+  passphrase?: string;
 }
 
 export interface VaultStatus {

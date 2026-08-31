@@ -38,6 +38,8 @@ export const IPC = {
   },
   // Canais de evento (main -> renderer) usam o sufixo `:${sessionId}`.
   ssh: {
+    listKeys: "ssh:list-keys",
+    pickKey: "ssh:pick-key",
     open: "ssh:open",
     write: "ssh:write",
     resize: "ssh:resize",

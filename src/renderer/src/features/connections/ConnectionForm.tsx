@@ -3,6 +3,7 @@ import { Drawer } from "@/design/Drawer";
 import { Button } from "@/design/Button";
 import { Field, Select, SwitchRow, TextField } from "@/design/fields";
 import { toast } from "@/design/toast";
+import { ipc } from "@/lib/ipc";
 import { useConnections } from "@/store/connections";
 import {
   DEFAULT_PORT,
@@ -12,6 +13,7 @@ import {
   type RdpQuality,
   type RdpResolution,
   type SshAuthMethod,
+  type SshKeyInfo,
 } from "@shared/types";
 
 interface FormState {
@@ -31,6 +33,10 @@ interface FormState {
   redirectClipboard: boolean;
   quality: RdpQuality;
   authMethod: SshAuthMethod;
+  keyPath: string;
+  passphrase: string;
+  /** Chave escolhida nesta edição — só então o main relê o arquivo. */
+  keyChanged: boolean;
 }
 
 function resolutionToKey(res: RdpResolution): string {
@@ -42,6 +48,16 @@ function keyToResolution(key: string): RdpResolution {
   if (key === "fit" || key === "fullscreen") return key;
   const [w, h] = key.split("x").map(Number);
   return { w, h };
+}
+
+/**
+ * Erro vindo do main chega embrulhado ("Error invoking remote method ...: Error: X").
+ * Mostrar só a última mensagem — é a que o handler escreveu para o usuário.
+ */
+function ipcMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const tail = raw.split("Error: ").pop()?.trim();
+  return tail || "Não foi possível salvar a conexão.";
 }
 
 function seed(editing: Connection | null): FormState {
@@ -63,6 +79,9 @@ function seed(editing: Connection | null): FormState {
     redirectClipboard: editing?.rdp?.redirectClipboard ?? true,
     quality: editing?.rdp?.quality ?? "auto",
     authMethod: editing?.ssh?.authMethod ?? "password",
+    keyPath: editing?.ssh?.privateKeyPath ?? "",
+    passphrase: "",
+    keyChanged: false,
   };
 }
 
@@ -79,10 +98,20 @@ export function ConnectionForm({
   const save = useConnections((s) => s.save);
   const [f, setF] = useState<FormState>(() => seed(editing));
   const [saving, setSaving] = useState(false);
+  const [keys, setKeys] = useState<SshKeyInfo[]>([]);
 
   useEffect(() => {
     if (open) setF(seed(editing));
   }, [open, editing]);
+
+  // Chaves de ~/.ssh. Lista só metadados; o conteúdo nunca chega ao renderer.
+  useEffect(() => {
+    if (!open || f.protocol !== "ssh") return;
+    void ipc.ssh
+      .listKeys()
+      .then(setKeys)
+      .catch(() => setKeys([]));
+  }, [open, f.protocol]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]): void =>
     setF((prev) => ({ ...prev, [key]: value }));
@@ -98,9 +127,32 @@ export function ConnectionForm({
     });
   };
 
+  const isKeyAuth = f.protocol === "ssh" && f.authMethod === "key";
+
+  const pickKey = async (): Promise<void> => {
+    try {
+      const info = await ipc.ssh.pickKey();
+      if (!info) return;
+      setKeys((prev) =>
+        prev.some((k) => k.path === info.path) ? prev : [...prev, info],
+      );
+      setF((prev) => ({
+        ...prev,
+        keyPath: info.path,
+        keyChanged: true,
+      }));
+    } catch (err) {
+      toast.error(ipcMessage(err));
+    }
+  };
+
   const submit = async (): Promise<void> => {
     if (!f.name.trim() || !f.host.trim()) {
       toast.error("Informe ao menos um nome e um host.");
+      return;
+    }
+    if (isKeyAuth && !f.keyPath) {
+      toast.error("Selecione a chave privada.");
       return;
     }
     const input: ConnectionInput = {
@@ -133,6 +185,7 @@ export function ConnectionForm({
           ? {
               authMethod: f.authMethod,
               keepAliveSeconds: editing?.ssh?.keepAliveSeconds ?? 30,
+              privateKeyPath: isKeyAuth ? f.keyPath || undefined : undefined,
             }
           : undefined,
     };
@@ -141,13 +194,22 @@ export function ConnectionForm({
     // ignora, mas o ssh2 as trata como parte da senha). Espaços são preservados.
     const secret = f.password.replace(/[\r\n]/g, "") || undefined;
 
+    // Chave só é relida quando o usuário troca de arquivo ou informa passphrase —
+    // reimportar sem passphrase quebraria uma chave cifrada já salva.
+    const reimportKey = isKeyAuth && (f.keyChanged || Boolean(f.passphrase));
+
     setSaving(true);
     try {
-      await save({ connection: input, secret });
+      await save({
+        connection: input,
+        secret: isKeyAuth ? undefined : secret,
+        keyPath: reimportKey ? f.keyPath : undefined,
+        passphrase: reimportKey ? f.passphrase || undefined : undefined,
+      });
       toast.ok(editing ? "Conexão atualizada." : "Conexão criada.");
       onClose();
-    } catch {
-      toast.error("Não foi possível salvar a conexão.");
+    } catch (err) {
+      toast.error(ipcMessage(err));
     } finally {
       setSaving(false);
     }
@@ -255,26 +317,80 @@ export function ConnectionForm({
           )}
         </div>
 
-        <Field
-          label="Senha"
-          hint={
-            editing?.credentialRef
-              ? "Deixe em branco para manter a senha atual. Guardada cifrada (DPAPI)."
-              : "Guardada cifrada com DPAPI. Nunca em texto plano."
-          }
-        >
-          <TextField
-            type="password"
-            value={f.password}
-            onChange={(e) => set("password", e.target.value)}
-            placeholder={
+        {isKeyAuth ? (
+          <>
+            <Field
+              label="Chave privada"
+              hint="Chaves de ~/.ssh. O conteúdo é lido e guardado cifrado (DPAPI) — o arquivo original continua onde está."
+            >
+              <div className="flex gap-2">
+                <Select
+                  value={f.keyPath}
+                  onChange={(e) =>
+                    setF((prev) => ({
+                      ...prev,
+                      keyPath: e.target.value,
+                      keyChanged: true,
+                    }))
+                  }
+                >
+                  <option value="">Selecione uma chave…</option>
+                  {keys.map((k) => (
+                    <option key={k.path} value={k.path}>
+                      {k.name}
+                      {k.type ? ` · ${k.type}` : ""}
+                      {k.encrypted ? " · com passphrase" : ""}
+                    </option>
+                  ))}
+                  {f.keyPath && !keys.some((k) => k.path === f.keyPath) ? (
+                    <option value={f.keyPath}>{f.keyPath}</option>
+                  ) : null}
+                </Select>
+                <Button size="sm" className="h-10 shrink-0" onClick={pickKey}>
+                  Procurar…
+                </Button>
+              </div>
+            </Field>
+
+            <Field
+              label="Passphrase da chave"
+              hint={
+                editing?.credentialRef && !f.keyChanged
+                  ? "Deixe em branco para manter a chave e a passphrase atuais."
+                  : "Só se a chave for protegida por passphrase."
+              }
+            >
+              <TextField
+                type="password"
+                value={f.passphrase}
+                onChange={(e) => set("passphrase", e.target.value)}
+                placeholder="(vazio para chave sem passphrase)"
+                autoComplete="new-password"
+              />
+            </Field>
+          </>
+        ) : (
+          <Field
+            label="Senha"
+            hint={
               editing?.credentialRef
-                ? "•••••••• (mantém a atual)"
-                : "Senha da conexão"
+                ? "Deixe em branco para manter a senha atual. Guardada cifrada (DPAPI)."
+                : "Guardada cifrada com DPAPI. Nunca em texto plano."
             }
-            autoComplete="new-password"
-          />
-        </Field>
+          >
+            <TextField
+              type="password"
+              value={f.password}
+              onChange={(e) => set("password", e.target.value)}
+              placeholder={
+                editing?.credentialRef
+                  ? "•••••••• (mantém a atual)"
+                  : "Senha da conexão"
+              }
+              autoComplete="new-password"
+            />
+          </Field>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Grupo">

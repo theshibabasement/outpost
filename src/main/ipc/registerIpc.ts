@@ -13,6 +13,7 @@ import type { ConnectionStore } from "../services/ConnectionStore";
 import type { CredentialVault } from "../services/CredentialVault";
 import type { RdpLauncher } from "../services/RdpLauncher";
 import { parseRdpFile } from "../services/rdpFile";
+import { passphraseRef, validateKey } from "../services/sshKeys";
 
 export interface DataServices {
   store: ConnectionStore;
@@ -33,14 +34,38 @@ export function registerDataIpc({ store, vault, rdp }: DataServices): void {
     IPC.connections.save,
     async (_e, payload: SaveConnectionPayload) => {
       const connection = { ...payload.connection };
-      const hasSecret =
-        typeof payload.secret === "string" && payload.secret.length > 0;
+      let secret = payload.secret;
+
+      // Importação de chave privada: o renderer manda o caminho, o conteúdo é
+      // lido aqui e segue direto para o cofre. Validar antes de salvar evita
+      // gravar uma credencial que só quebraria na hora de conectar.
+      if (payload.keyPath) {
+        const content = await fs.readFile(payload.keyPath, "utf8");
+        const problem = validateKey(content, payload.passphrase);
+        if (problem) throw new Error(problem);
+        secret = content;
+        connection.ssh = {
+          ...(connection.ssh ?? { authMethod: "key" }),
+          authMethod: "key",
+          privateKeyPath: payload.keyPath,
+        };
+      }
+
+      const hasSecret = typeof secret === "string" && secret.length > 0;
       if (hasSecret && !connection.credentialRef) {
         connection.credentialRef = randomUUID();
       }
       const saved = await store.saveConnection(connection);
       if (hasSecret && saved.credentialRef) {
-        await vault.store(saved.credentialRef, payload.secret as string);
+        await vault.store(saved.credentialRef, secret as string);
+      }
+
+      // Passphrase acompanha a chave: some quando a chave é trocada por uma sem
+      // passphrase, senão sobraria a antiga e a conexão falharia.
+      if (payload.keyPath && saved.credentialRef) {
+        const pRef = passphraseRef(saved.credentialRef);
+        if (payload.passphrase) await vault.store(pRef, payload.passphrase);
+        else if (vault.has(pRef)) await vault.delete(pRef);
       }
       return saved;
     },
@@ -48,11 +73,17 @@ export function registerDataIpc({ store, vault, rdp }: DataServices): void {
 
   ipcMain.handle(IPC.connections.delete, async (_e, id: string) => {
     const conn = store.getConnection(id);
-    if (conn?.credentialRef && vault.has(conn.credentialRef)) {
-      try {
-        await vault.delete(conn.credentialRef);
-      } catch {
-        // segredo órfão é tolerável; não bloqueia a exclusão da conexão
+    if (conn?.credentialRef) {
+      for (const ref of [
+        conn.credentialRef,
+        passphraseRef(conn.credentialRef),
+      ]) {
+        if (!vault.has(ref)) continue;
+        try {
+          await vault.delete(ref);
+        } catch {
+          // segredo órfão é tolerável; não bloqueia a exclusão da conexão
+        }
       }
     }
     await store.deleteConnection(id);
