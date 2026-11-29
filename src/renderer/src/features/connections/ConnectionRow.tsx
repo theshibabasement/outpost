@@ -1,6 +1,15 @@
-import type { DragEvent, MouseEvent } from "react";
-import { Star, Pencil, Trash2, Plug } from "lucide-react";
-import type { Connection } from "@shared/types";
+import { useState, type DragEvent, type MouseEvent } from "react";
+import {
+  Star,
+  Pencil,
+  Trash2,
+  Plug,
+  MoreHorizontal,
+  StickyNote,
+  UserRound,
+  Route,
+} from "lucide-react";
+import type { Connection, ProbeResult } from "@shared/types";
 import { Button, IconButton } from "@/design/Button";
 import { PROTOCOL_META, relativeTime } from "./protocol";
 import { DND_CONNECTION } from "./dnd";
@@ -13,6 +22,8 @@ interface Props {
   onEdit: (c: Connection) => void;
   onDelete: (c: Connection) => void;
   onToggleFavorite: (id: string) => void;
+  reach?: ProbeResult;
+  onMenu: (c: Connection, anchor: DOMRect) => void;
 }
 
 export function ConnectionRow({
@@ -23,7 +34,15 @@ export function ConnectionRow({
   onEdit,
   onDelete,
   onToggleFavorite,
+  reach,
+  onMenu,
 }: Props): JSX.Element {
+  const [showNotes, setShowNotes] = useState(false);
+  const routed = Boolean(
+    connection.ssh?.jumpConnectionId ||
+      connection.ssh?.proxyCommand ||
+      connection.rdp?.viaSshConnectionId,
+  );
   const meta = PROTOCOL_META[connection.protocol];
   const stop = (fn: () => void) => (e: MouseEvent) => {
     e.stopPropagation();
@@ -41,6 +60,10 @@ export function ConnectionRow({
       onDragStart={onDragStart}
       onClick={() => onSelect(connection.id)}
       onDoubleClick={() => onConnect(connection)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(connection, new DOMRect(e.clientX, e.clientY, 0, 0));
+      }}
       className={`group flex cursor-default items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
         selected
           ? "border-accent/40 bg-accent-soft/40"
@@ -48,9 +71,21 @@ export function ConnectionRow({
       }`}
     >
       <span
-        className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg font-mono text-[11px] font-semibold ${meta.badgeBg} ${meta.badgeText}`}
+        className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-lg font-mono text-[11px] font-semibold ${meta.badgeBg} ${meta.badgeText}`}
       >
         {meta.label}
+        {reach && !routed ? (
+          <span
+            title={
+              reach.reachable
+                ? `Porta ${connection.port} respondendo (${reach.latencyMs} ms)`
+                : `Porta ${connection.port} sem resposta`
+            }
+            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-panel ${
+              reach.reachable ? "bg-ok" : "bg-danger"
+            }`}
+          />
+        ) : null}
       </span>
 
       <div className="min-w-0 flex-1">
@@ -67,10 +102,34 @@ export function ConnectionRow({
             </span>
           ))}
         </div>
-        <p className="truncate font-mono text-[11.5px] text-faint">
-          {connection.host}:{connection.port}
-          {connection.username ? ` · ${connection.username}` : ""}
+        <p className="flex items-center gap-1.5 truncate font-mono text-[11.5px] text-faint">
+          <span className="truncate">
+            {connection.host}:{connection.port}
+            {connection.username && !connection.identityId
+              ? ` · ${connection.username}`
+              : ""}
+          </span>
+          {connection.identityId ? (
+            <UserRound size={11} className="shrink-0" aria-label="Usa identidade" />
+          ) : null}
+          {routed ? (
+            <Route size={11} className="shrink-0" aria-label="Via bastião/túnel" />
+          ) : null}
+          {connection.notes ? (
+            <button
+              onClick={stop(() => setShowNotes((v) => !v))}
+              aria-label="Ver notas"
+              className="shrink-0 hover:text-fg"
+            >
+              <StickyNote size={11} />
+            </button>
+          ) : null}
         </p>
+        {showNotes && connection.notes ? (
+          <p className="mt-1.5 whitespace-pre-wrap rounded-md bg-elevated/60 px-2 py-1.5 text-[12px] leading-relaxed text-muted">
+            {connection.notes}
+          </p>
+        ) : null}
       </div>
 
       <span className="hidden shrink-0 text-[11px] tabular-nums text-faint lg:block">
@@ -95,6 +154,15 @@ export function ConnectionRow({
         </IconButton>
         <IconButton label="Excluir" onClick={stop(() => onDelete(connection))}>
           <Trash2 size={14} />
+        </IconButton>
+        <IconButton
+          label="Mais ações"
+          onClick={(e) => {
+            e.stopPropagation();
+            onMenu(connection, e.currentTarget.getBoundingClientRect());
+          }}
+        >
+          <MoreHorizontal size={14} />
         </IconButton>
       </div>
 

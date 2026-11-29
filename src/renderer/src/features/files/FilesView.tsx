@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useFiles, type Transfer } from "@/store/files";
 import { useConnections } from "@/store/connections";
+import { useUi } from "@/store/ui";
 import { FilePane } from "./FilePane";
 import { formatSize } from "./paths";
 
@@ -16,10 +17,18 @@ export function FilesView(): JSX.Element {
   const connsLoaded = useConnections((s) => s.loaded);
   const loadConns = useConnections((s) => s.load);
 
+  const pendingPath = useUi((s) => s.filesLocalPath);
+
   useEffect(() => {
-    void initLocal();
+    // Caminho pedido por outra tela (ex.: \\host\C$ do “Abrir em Arquivos”).
+    if (pendingPath) {
+      useUi.getState().openLocalPathInFiles(null);
+      void useFiles.getState().navLocal(pendingPath);
+    } else {
+      void initLocal();
+    }
     if (!connsLoaded) void loadConns();
-  }, [initLocal, connsLoaded, loadConns]);
+  }, [initLocal, connsLoaded, loadConns, pendingPath]);
 
   return (
     <div className="flex h-full flex-col">

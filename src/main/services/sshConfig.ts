@@ -22,6 +22,9 @@ export function buildSshConfig(
   if (method === "key" && secret) {
     cfg.privateKey = secret;
     if (passphrase) cfg.passphrase = passphrase;
+  } else if (method === "tailscale") {
+    // Tailscale SSH: a autorização é do tailnet (ACL). Sem senha nem chave, o ssh2
+    // oferece apenas o método "none", que é o que o servidor do Tailscale aceita.
   } else if (method === "agent") {
     cfg.agent =
       process.env["SSH_AUTH_SOCK"] ?? "\\\\.\\pipe\\openssh-ssh-agent";

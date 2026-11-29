@@ -40,7 +40,7 @@ export function buildRdpFile(c: Connection): string {
 
   lines.push(`use multimon:i:${rdp.multiMonitor ? 1 : 0}`);
   lines.push(`redirectclipboard:i:${rdp.redirectClipboard ? 1 : 0}`);
-  lines.push(`drivestoredirect:s:${rdp.redirectDrives ? "*" : ""}`);
+  lines.push(`drivestoredirect:s:${drivesValue(rdp)}`);
 
   // Qualidade / experiência
   if (rdp.quality === "auto") {
@@ -65,8 +65,25 @@ export function buildRdpFile(c: Connection): string {
   lines.push("redirectprinters:i:0");
   lines.push("audiomode:i:0");
   lines.push("bitmapcachepersistenable:i:1");
+  if (rdp.admin) lines.push("administrative session:i:1");
 
   return lines.join("\r\n") + "\r\n";
+}
+
+/** `*` = todos; lista = só esses (formato do mstsc: `C:\;D:\;`). */
+export function drivesValue(rdp: RdpOptions): string {
+  if (!rdp.redirectDrives) return "";
+  const drives = (rdp.drives ?? [])
+    .map((d) => d.trim().toUpperCase().replace(/[:\\/]+$/, ""))
+    .filter((d) => /^[A-Z]$/.test(d));
+  if (!drives.length) return "*";
+  return drives.map((d) => `${d}:\\;`).join("");
+}
+
+/** `\\host\share` normalizado (aceita "C$", "\\C$", "dados\sub"). */
+export function uncPath(host: string, share?: string): string {
+  const s = (share?.trim() || "C$").replace(/^[\\/]+/, "").replace(/\//g, "\\");
+  return `\\\\${host}\\${s}`;
 }
 
 export interface ParsedRdp {
@@ -129,10 +146,17 @@ export function parseRdpFile(
   if (screenMode === 2) resolution = "fullscreen";
   else if (w > 0 && h > 0 && !smart) resolution = { w, h };
 
+  const driveSpec = (m.get("drivestoredirect") ?? "").trim();
+  const listed = driveSpec
+    .split(";")
+    .map((d) => d.trim().match(/^([A-Za-z]):/)?.[1]?.toUpperCase())
+    .filter((d): d is string => Boolean(d));
   const rdp: RdpOptions = {
     resolution,
     multiMonitor: m.get("use multimon") === "1",
-    redirectDrives: (m.get("drivestoredirect") ?? "").includes("*"),
+    redirectDrives: driveSpec.includes("*") || listed.length > 0,
+    drives: listed.length ? listed.map((d) => `${d}:`) : undefined,
+    admin: m.get("administrative session") === "1" || undefined,
     redirectClipboard: (m.get("redirectclipboard") ?? "1") === "1",
     quality: "auto",
   };

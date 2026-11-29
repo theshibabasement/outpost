@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import type { Connection, FileEntry } from "@shared/types";
 import { ipc } from "@/lib/ipc";
+import { ipcMessage } from "@/lib/errors";
+import { toast } from "@/design/toast";
+
+// Aviso de reenvio dos arquivos editados localmente (um por sessão SFTP).
+let offEdited: (() => void) | null = null;
 import { localJoin, remoteJoin } from "@/features/files/paths";
 
 export type Side = "local" | "remote";
@@ -155,12 +160,18 @@ export const useFiles = create<FilesState>((set, get) => ({
     try {
       const { home } = await ipc.sftp.open(sessionId, conn.id);
       set({ remote: { ...get().remote, connected: true } });
+      offEdited?.();
+      offEdited = ipc.sftp.onEdited(sessionId, ({ path, error }) => {
+        const name = path.split("/").pop() ?? path;
+        if (error) toast.error(`Falha ao reenviar “${name}”: ${error}`);
+        else toast.ok(`“${name}” salvo no servidor.`);
+      });
       await get().navRemote(home);
     } catch (err) {
       set({
         remote: {
           ...emptyRemote,
-          error: (err as Error).message.replace(/^Error:\s*/, ""),
+          error: ipcMessage(err, "Falha ao conectar."),
         },
       });
     }
@@ -265,7 +276,8 @@ export const useFiles = create<FilesState>((set, get) => ({
   transfer: async (entries, direction) => {
     const r = get().remote;
     if (!r.sessionId || !r.connected) return;
-    const files = entries.filter((e) => e.kind === "file");
+    // Pastas vão inteiras (recursivo no main); links ficam de fora.
+    const files = entries.filter((e) => e.kind === "file" || e.kind === "dir");
 
     for (const entry of files) {
       const id = crypto.randomUUID();

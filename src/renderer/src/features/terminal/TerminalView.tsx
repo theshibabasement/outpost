@@ -1,12 +1,40 @@
 import { useEffect, useState, type DragEvent } from "react";
-import { Plus, X, SquareTerminal, Server, TerminalSquare } from "lucide-react";
-import type { PtyStatus } from "@shared/types";
+import {
+  Plus,
+  X,
+  SquareTerminal,
+  Server,
+  TerminalSquare,
+  ChevronDown,
+  Radio,
+  Braces,
+  Circle,
+} from "lucide-react";
+import type { PtyStatus, TerminalProfile } from "@shared/types";
 import { ipc } from "@/lib/ipc";
 import { Button } from "@/design/Button";
 import { EmptyState } from "@/design/EmptyState";
 import { toast } from "@/design/toast";
 import { useTerminal, type TermStatus } from "@/store/terminal";
+import { useLibrary } from "@/store/library";
+import { useConnections } from "@/store/connections";
+import { useUi } from "@/store/ui";
 import { TerminalSession } from "./TerminalSession";
+import { SnippetsDrawer } from "./SnippetsDrawer";
+
+/** Abre um perfil, resolvendo a conexão quando é SSH. */
+export function openProfile(p: TerminalProfile): boolean {
+  const conn = p.connectionId
+    ? useConnections.getState().connections.find((c) => c.id === p.connectionId)
+    : undefined;
+  if (p.kind === "ssh" && !conn) {
+    toast.error(`A conexão do perfil “${p.name}” não existe mais.`);
+    return false;
+  }
+  useTerminal.getState().openProfile(p, conn);
+  useUi.getState().setView("terminal");
+  return true;
+}
 
 const STATUS_DOT: Record<TermStatus, string> = {
   connecting: "bg-accent animate-pulse",
@@ -22,6 +50,13 @@ export function TerminalView(): JSX.Element {
   const openLocal = useTerminal((s) => s.openLocal);
   const close = useTerminal((s) => s.close);
   const reorderTabs = useTerminal((s) => s.reorderTabs);
+  const broadcast = useTerminal((s) => s.broadcast);
+  const setBroadcast = useTerminal((s) => s.setBroadcast);
+  const profiles = useLibrary((s) => s.profiles);
+  // Âncora do menu de perfis (posição fixa: a barra de abas rola e cortaria um
+  // menu absoluto).
+  const [newMenu, setNewMenu] = useState<DOMRect | null>(null);
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
 
   const [pty, setPty] = useState<PtyStatus>({ available: true, reason: null });
   const [dragId, setDragId] = useState<string | null>(null);
@@ -56,14 +91,30 @@ export function TerminalView(): JSX.Element {
       .catch(() => setPty({ available: false, reason: null }));
   }, []);
 
+  const ptyMissing = (): boolean => {
+    if (pty.available) return false;
+    toast.error(
+      "Terminal local indisponível: rode “npm run rebuild” após instalar as Build Tools (C++).",
+    );
+    return true;
+  };
+
+  // "+" abre o perfil padrão; sem perfil padrão, o shell padrão (PowerShell).
   const newLocal = (): void => {
-    if (!pty.available) {
-      toast.error(
-        "Terminal local indisponível: rode “npm run rebuild” após instalar as Build Tools (C++).",
-      );
+    const def = profiles.find((p) => p.isDefault);
+    if (def) {
+      if (def.kind === "local" && ptyMissing()) return;
+      openProfile(def);
       return;
     }
+    if (ptyMissing()) return;
     openLocal();
+  };
+
+  const launch = (p: TerminalProfile): void => {
+    setNewMenu(null);
+    if (p.kind === "local" && ptyMissing()) return;
+    openProfile(p);
   };
 
   return (
@@ -117,11 +168,24 @@ export function TerminalView(): JSX.Element {
                   }`}
                 />
               ) : null}
+              {t.color ? (
+                <span
+                  className="absolute inset-x-2 -bottom-[7px] h-[2px] rounded-full"
+                  style={{ background: t.color }}
+                />
+              ) : null}
               <span
                 className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[t.status]}`}
               />
               <Icon size={13} className="shrink-0 text-faint" />
               <span className="max-w-[140px] truncate">{t.title}</span>
+              {t.logPath ? (
+                <Circle
+                  size={8}
+                  className="shrink-0 fill-danger text-danger"
+                  aria-label="Gravando"
+                />
+              ) : null}
               <button
                 aria-label="Fechar aba"
                 onClick={(e) => {
@@ -136,21 +200,76 @@ export function TerminalView(): JSX.Element {
           );
         })}
 
-        <button
-          aria-label="Novo terminal local"
-          title={
-            pty.available
-              ? "Novo terminal local"
-              : "Terminal local requer rebuild nativo"
-          }
-          onClick={newLocal}
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-fg ${
-            pty.available ? "" : "opacity-50"
-          }`}
-        >
-          <Plus size={16} />
-        </button>
+        <div className="relative flex shrink-0 items-center">
+          <button
+            aria-label="Novo terminal"
+            title={
+              pty.available
+                ? "Novo terminal (perfil padrão)"
+                : "Terminal local requer rebuild nativo"
+            }
+            onClick={newLocal}
+            className="grid h-8 w-8 place-items-center rounded-l-lg text-muted transition-colors hover:bg-elevated hover:text-fg"
+          >
+            <Plus size={16} />
+          </button>
+          <button
+            aria-label="Escolher perfil"
+            title="Abrir um perfil"
+            onClick={(e) =>
+              setNewMenu(newMenu ? null : e.currentTarget.getBoundingClientRect())
+            }
+            className="grid h-8 w-5 place-items-center rounded-r-lg text-faint transition-colors hover:bg-elevated hover:text-fg"
+          >
+            <ChevronDown size={13} />
+          </button>
+          {newMenu ? (
+            <ProfileMenu
+              anchor={newMenu}
+              profiles={profiles}
+              onPick={launch}
+              onDefault={() => {
+                setNewMenu(null);
+                if (!ptyMissing()) openLocal();
+              }}
+              onManage={() => {
+                setNewMenu(null);
+                useUi.getState().setView("settings");
+              }}
+              onClose={() => setNewMenu(null)}
+            />
+          ) : null}
+        </div>
+
+        <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+          <button
+            onClick={() => setSnippetsOpen(true)}
+            title="Snippets"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12px] text-muted transition-colors hover:bg-elevated hover:text-fg"
+          >
+            <Braces size={14} /> Snippets
+          </button>
+          <button
+            onClick={() => setBroadcast(!broadcast)}
+            disabled={tabs.length < 2}
+            aria-pressed={broadcast}
+            title="Digitar em todas as abas abertas ao mesmo tempo"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12px] transition-colors disabled:opacity-40 ${
+              broadcast
+                ? "bg-danger/15 text-danger"
+                : "text-muted hover:bg-elevated hover:text-fg"
+            }`}
+          >
+            <Radio size={14} /> {broadcast ? "Broadcast ligado" : "Broadcast"}
+          </button>
+        </div>
       </div>
+
+      {broadcast ? (
+        <div className="border-b border-danger/30 bg-danger/10 px-3 py-1 text-[11.5px] text-danger">
+          Broadcast ligado: o que você digitar vai para {tabs.length} abas.
+        </div>
+      ) : null}
 
       {/* Corpo: sessões persistem montadas; só a ativa fica visível */}
       <div className="relative min-h-0 flex-1 bg-[#16140e]">
@@ -186,6 +305,85 @@ export function TerminalView(): JSX.Element {
           ))
         )}
       </div>
+      <SnippetsDrawer open={snippetsOpen} onClose={() => setSnippetsOpen(false)} />
     </div>
+  );
+}
+
+function ProfileMenu({
+  anchor,
+  profiles,
+  onPick,
+  onDefault,
+  onManage,
+  onClose,
+}: {
+  anchor: DOMRect;
+  profiles: TerminalProfile[];
+  onPick: (p: TerminalProfile) => void;
+  onDefault: () => void;
+  onManage: () => void;
+  onClose: () => void;
+}): JSX.Element {
+  const local = profiles.filter((p) => p.kind === "local");
+  const ssh = profiles.filter((p) => p.kind === "ssh");
+  return (
+    <>
+      <div className="fixed inset-0 z-30" onPointerDown={onClose} />
+      <div
+        role="menu"
+        style={{ left: Math.max(8, anchor.left - 40), top: anchor.bottom + 4 }}
+        className="rise fixed z-40 w-64 rounded-xl border border-border bg-panel p-1 shadow-panel"
+      >
+        <MenuRow label="PowerShell (padrão do sistema)" onClick={onDefault} />
+        {local.length ? <MenuHeader>Perfis locais</MenuHeader> : null}
+        {local.map((p) => (
+          <MenuRow key={p.id} profile={p} label={p.name} onClick={() => onPick(p)} />
+        ))}
+        {ssh.length ? <MenuHeader>Perfis SSH</MenuHeader> : null}
+        {ssh.map((p) => (
+          <MenuRow key={p.id} profile={p} label={p.name} onClick={() => onPick(p)} />
+        ))}
+        <div className="my-1 h-px bg-border" />
+        <MenuRow label="Gerenciar perfis…" onClick={onManage} />
+      </div>
+    </>
+  );
+}
+
+function MenuHeader({ children }: { children: string }): JSX.Element {
+  return (
+    <p className="px-2.5 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-wide text-faint">
+      {children}
+    </p>
+  );
+}
+
+function MenuRow({
+  label,
+  profile,
+  onClick,
+}: {
+  label: string;
+  profile?: TerminalProfile;
+  onClick: () => void;
+}): JSX.Element {
+  return (
+    <button
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-fg hover:bg-elevated"
+    >
+      {profile ? (
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ background: profile.color ?? "var(--tw-faint, #777)" }}
+        />
+      ) : null}
+      <span className="flex-1 truncate">{label}</span>
+      {profile?.isDefault ? (
+        <span className="text-[10.5px] text-faint">padrão</span>
+      ) : null}
+    </button>
   );
 }

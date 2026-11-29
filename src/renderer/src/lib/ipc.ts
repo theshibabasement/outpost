@@ -1,6 +1,21 @@
 import { IPC } from "@shared/ipc-contract";
 import type {
+  ActiveTunnel,
+  BackupResult,
   Connection,
+  DetectedShell,
+  HostKeyDecision,
+  HostKeyPrompt,
+  Identity,
+  ImportSource,
+  KnownHost,
+  ProbeResult,
+  SaveIdentityPayload,
+  Snippet,
+  SnippetInput,
+  TailscaleStatus,
+  TerminalProfile,
+  TerminalProfileInput,
   DirListing,
   Group,
   GroupInput,
@@ -26,6 +41,102 @@ interface TransferRequest {
 // Segredos nunca são lidos pelo renderer — o cofre só expõe status/unlock/setMaster.
 export const ipc = {
   ping: () => window.api.invoke(IPC.app.ping) as Promise<string>,
+
+  app: {
+    onOpenPalette: (cb: () => void) =>
+      window.api.on(IPC.app.openPalette, () => cb()),
+    onConnect: (cb: (connectionId: string) => void) =>
+      window.api.on(IPC.app.connect, (id) => cb(id as string)),
+    openExternal: (url: string) =>
+      window.api.invoke(IPC.app.openExternal, url) as Promise<void>,
+  },
+
+  identities: {
+    list: () => window.api.invoke(IPC.identities.list) as Promise<Identity[]>,
+    save: (p: SaveIdentityPayload) =>
+      window.api.invoke(IPC.identities.save, p) as Promise<Identity>,
+    delete: (id: string) =>
+      window.api.invoke(IPC.identities.delete, id) as Promise<void>,
+  },
+
+  profiles: {
+    list: () =>
+      window.api.invoke(IPC.profiles.list) as Promise<TerminalProfile[]>,
+    save: (p: TerminalProfileInput) =>
+      window.api.invoke(IPC.profiles.save, p) as Promise<TerminalProfile>,
+    delete: (id: string) =>
+      window.api.invoke(IPC.profiles.delete, id) as Promise<void>,
+    detectShells: () =>
+      window.api.invoke(IPC.profiles.detectShells) as Promise<DetectedShell[]>,
+  },
+
+  snippets: {
+    list: () => window.api.invoke(IPC.snippets.list) as Promise<Snippet[]>,
+    save: (s: SnippetInput) =>
+      window.api.invoke(IPC.snippets.save, s) as Promise<Snippet>,
+    delete: (id: string) =>
+      window.api.invoke(IPC.snippets.delete, id) as Promise<void>,
+  },
+
+  hostKeys: {
+    list: () => window.api.invoke(IPC.hostKeys.list) as Promise<KnownHost[]>,
+    remove: (host: string, port: number) =>
+      window.api.invoke(IPC.hostKeys.remove, host, port) as Promise<void>,
+    respond: (requestId: string, decision: HostKeyDecision) =>
+      window.api.invoke(
+        IPC.hostKeys.respond,
+        requestId,
+        decision,
+      ) as Promise<void>,
+    onPrompt: (cb: (p: HostKeyPrompt) => void) =>
+      window.api.on(IPC.hostKeys.prompt, (p) => cb(p as HostKeyPrompt)),
+  },
+
+  tailscale: {
+    status: () =>
+      window.api.invoke(IPC.tailscale.status) as Promise<TailscaleStatus>,
+  },
+
+  net: {
+    probe: (ids: string[]) =>
+      window.api.invoke(IPC.net.probe, ids) as Promise<ProbeResult[]>,
+    wake: (id: string) => window.api.invoke(IPC.net.wake, id) as Promise<void>,
+  },
+
+  tunnels: {
+    list: () => window.api.invoke(IPC.tunnels.list) as Promise<ActiveTunnel[]>,
+    start: (connectionId: string, tunnelId: string) =>
+      window.api.invoke(
+        IPC.tunnels.start,
+        connectionId,
+        tunnelId,
+      ) as Promise<ActiveTunnel>,
+    stop: (id: string) =>
+      window.api.invoke(IPC.tunnels.stop, id) as Promise<void>,
+    onChanged: (cb: (list: ActiveTunnel[]) => void) =>
+      window.api.on(IPC.tunnels.changed, (l) => cb(l as ActiveTunnel[])),
+  },
+
+  importers: {
+    run: (source: ImportSource) =>
+      window.api.invoke(IPC.importers.run, source) as Promise<ImportResult>,
+  },
+
+  backup: {
+    export: (password: string) =>
+      window.api.invoke(IPC.backup.export, password) as Promise<BackupResult>,
+    import: (password: string) =>
+      window.api.invoke(IPC.backup.import, password) as Promise<BackupResult>,
+  },
+
+  sessionLog: {
+    start: (id: string, title: string) =>
+      window.api.invoke(IPC.sessionLog.start, id, title) as Promise<string>,
+    stop: (id: string) =>
+      window.api.invoke(IPC.sessionLog.stop, id) as Promise<void>,
+    openFolder: () =>
+      window.api.invoke(IPC.sessionLog.openFolder) as Promise<void>,
+  },
 
   clipboard: {
     read: () => window.api.invoke(IPC.clipboard.read) as Promise<string>,
@@ -74,6 +185,10 @@ export const ipc = {
     connect: (id: string) =>
       window.api.invoke(IPC.rdp.connect, id) as Promise<void>,
     import: () => window.api.invoke(IPC.rdp.import) as Promise<ImportResult>,
+    openExplorer: (id: string) =>
+      window.api.invoke(IPC.rdp.openExplorer, id) as Promise<string>,
+    mountShare: (id: string) =>
+      window.api.invoke(IPC.rdp.mountShare, id) as Promise<string>,
   },
 
   ssh: {
@@ -147,6 +262,15 @@ export const ipc = {
       window.api.invoke(IPC.sftp.upload, req) as Promise<void>,
     download: (req: TransferRequest) =>
       window.api.invoke(IPC.sftp.download, req) as Promise<void>,
+    edit: (id: string, remote: string) =>
+      window.api.invoke(IPC.sftp.edit, id, remote) as Promise<void>,
+    onEdited: (
+      id: string,
+      cb: (e: { path: string; error?: string }) => void,
+    ) =>
+      window.api.on(`${IPC.sftp.edited}:${id}`, (e) =>
+        cb(e as { path: string; error?: string }),
+      ),
     onProgress: (transferId: string, cb: (p: TransferProgress) => void) =>
       window.api.on(`${IPC.sftp.progress}:${transferId}`, (p) =>
         cb(p as TransferProgress),

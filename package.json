@@ -1,6 +1,6 @@
 {
   "name": "outpost",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Outpost — hub de acesso remoto (RDP, SSH e arquivos) para Windows",
   "productName": "Outpost",
   "author": "jsgabriel",
@@ -48,6 +48,7 @@
     "@xterm/addon-web-links": "^0.11.0",
     "@xterm/xterm": "^5.5.0",
     "electron-updater": "^6.8.9",
+    "koffi": "^2.16.4",
     "lucide-react": "^0.468.0",
     "node-pty": "^1.1.0",
     "react": "^18.3.1",

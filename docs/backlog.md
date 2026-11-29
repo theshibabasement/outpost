@@ -32,26 +32,56 @@ sem PTY (pipes via child_process) — mais simples de empacotar, porém terminal
 degradado (sem ConPTY, sem apps full-screen). Hoje: manter `node-pty` com degradação
 graciosa (já implementado: se o binário não casar, a aba orienta `npm run rebuild`).
 
+## Integrações futuras
+
+### Coder (remote development environments)
+
+**Já funciona hoje** sem integração dedicada: conexão SSH com ProxyCommand
+`coder ssh --stdio <workspace>` (o CLI do Coder autentica pelo login dele). Host pode ser
+qualquer texto (o ProxyCommand ignora), usuário o do workspace.
+
+Integração dedicada (proposta):
+- Descoberta via `coder list -o json` (mesma abordagem do Tailscale: CLI local, sem token no
+  Outpost) — lista workspaces com status (running/stopped) e agentes.
+- Importar workspace como conexão SSH já com o ProxyCommand certo (`coder ssh --stdio
+  <workspace>.<agente>`).
+- Ações: iniciar/parar workspace (`coder start|stop <ws> -y`) antes de conectar, com espera
+  pelo agente ficar pronto; abrir apps do workspace (port-forward via `coder port-forward` ou
+  túnel SSH do próprio Outpost).
+- Status na barra inferior como o do Tailscale.
+
+### Túneis do GCP (IAP)
+
+**Já funciona hoje para SSH**: ProxyCommand
+`gcloud compute start-iap-tunnel <vm> 22 --listen-on-stdin --zone=<zona> --project=<proj>`.
+
+Falta para **RDP**: o IAP para RDP expõe uma porta local (`--local-host-port=localhost:<p>`).
+Proposta: tipo de rota “Comando de túnel” na conexão RDP (ao lado de “via SSH”): o Outpost
+escolhe uma porta livre, roda o comando com `%l` = porta local, espera a porta abrir,
+lança o `mstsc` em `127.0.0.1:%l` e mata o processo quando o `mstsc` fecha (mesmo ciclo do RDP
+via SSH). Depois, descoberta de VMs via `gcloud compute instances list --format=json`.
+
+## Terminal
+
+- **Painéis divididos (split)** dentro de uma aba — não implementado. Exige mudar o modelo de
+  abas para árvore de painéis e o foco de teclado/broadcast por painel.
+
 ## Arquivos
 
-- **Transferência de pastas (recursiva)** no SFTP — hoje só arquivos. Implementar walk +
-  mkdir + transferência por arquivo.
-- **Painel duplo via SMB para hosts RDP/Windows** — o lado remoto poderia falar SMB
-  (`\\host\share`) com autenticação `net use` e listagem de shares, espelhando o painel SFTP.
-  Hoje o essencial já é coberto por: redirecionamento de disco RDP (`\\tsclient`), área de
-  transferência, e navegação UNC no painel local. Logo, **baixa prioridade / YAGNI**.
+- **Painel remoto via SMB com listagem de shares** — hoje “Abrir em Arquivos” autentica e abre
+  `\\host\share` no painel local (sem listar os shares do servidor). Listar shares exigiria
+  `NetShareEnum` (FFI) ou `net view \\host`.
+- **Fila de transferências** com cancelar/pausar — hoje são sequenciais e sem cancelamento.
 
 ## Refinamentos de UX (pós-feedback, não bloqueiam fases)
 
 - **Resize dos painéis à esquerda** (sidebar de navegação e rail de grupos com largura
   ajustável por arraste). Persistir a largura escolhida.
 - **Recolher/expandir a navegação lateral** (modo compacto só com ícones / ocultar labels).
-- **Repensar a status bar "Backend conectado"** — é um medidor interno herdado da Fase 0 e
-  não significa nada para o usuário final (NÃO há serviço separado; é o processo principal do
-  Electron). Opções: ocultar, ou repurposar para algo útil (nº de conexões / sessões ativas).
-- **RDP: escolher quais discos redirecionar** — hoje é tudo-ou-nada (`drivestoredirect:s:*`).
-  Dá para especificar drives (`drivestoredirect:s:C:\;D:\`). Marcado **YAGNI** pelo próprio
-  usuário; baixa prioridade.
+- **Minimizar para a bandeja** ao fechar a janela (hoje fechar encerra o app; a bandeja é só
+  atalho para favoritas e paleta).
+- **Validar no Windows real**: CredWriteW via koffi (há fallback para `cmdkey`), atalho global
+  `Ctrl+Alt+O` em layouts com AltGr (ABNT2) e detecção de shells/WSL.
 
 ## Acessibilidade do drag-and-drop
 

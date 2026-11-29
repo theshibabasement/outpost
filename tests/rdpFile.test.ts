@@ -109,3 +109,13 @@ describe("parseRdpFile", () => {
     expect(parsed?.rdp.redirectClipboard).toBe(false);
   });
 });
+
+describe("drivesValue", () => {
+  it("todos, lista ou nenhum", async () => {
+    const { drivesValue } = await import("../src/main/services/rdpFile");
+    const base = { resolution: "fit" as const, multiMonitor: false, redirectClipboard: true, quality: "auto" as const };
+    expect(drivesValue({ ...base, redirectDrives: false, drives: ["C:"] })).toBe("");
+    expect(drivesValue({ ...base, redirectDrives: true })).toBe("*");
+    expect(drivesValue({ ...base, redirectDrives: true, drives: ["c:", "D:\\", "zz"] })).toBe(String.raw`C:\;D:\;`);
+  });
+});

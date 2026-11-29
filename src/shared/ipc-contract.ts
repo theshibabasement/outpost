@@ -4,6 +4,11 @@
 export const IPC = {
   app: {
     ping: "app:ping",
+    // main -> renderer: atalho global / bandeja pedem a paleta de comandos.
+    openPalette: "app:open-palette",
+    // main -> renderer: bandeja pediu para conectar a uma conexão.
+    connect: "app:connect",
+    openExternal: "app:open-external",
   },
   clipboard: {
     read: "clipboard:read",
@@ -26,6 +31,55 @@ export const IPC = {
     delete: "groups:delete",
     reorder: "groups:reorder",
   },
+  identities: {
+    list: "identities:list",
+    save: "identities:save",
+    delete: "identities:delete",
+  },
+  profiles: {
+    list: "profiles:list",
+    save: "profiles:save",
+    delete: "profiles:delete",
+    detectShells: "profiles:detect-shells",
+  },
+  snippets: {
+    list: "snippets:list",
+    save: "snippets:save",
+    delete: "snippets:delete",
+  },
+  hostKeys: {
+    list: "host-keys:list",
+    remove: "host-keys:remove",
+    // main -> renderer: pedido de confirmação; renderer responde por `respond`.
+    prompt: "host-keys:prompt",
+    respond: "host-keys:respond",
+  },
+  tailscale: {
+    status: "tailscale:status",
+  },
+  net: {
+    probe: "net:probe",
+    wake: "net:wake",
+  },
+  tunnels: {
+    list: "tunnels:list",
+    start: "tunnels:start",
+    stop: "tunnels:stop",
+    // main -> renderer: lista de túneis ativos mudou.
+    changed: "tunnels:changed",
+  },
+  importers: {
+    run: "importers:run",
+  },
+  backup: {
+    export: "backup:export",
+    import: "backup:import",
+  },
+  sessionLog: {
+    start: "session-log:start",
+    stop: "session-log:stop",
+    openFolder: "session-log:open-folder",
+  },
   vault: {
     status: "vault:status",
     setMaster: "vault:set-master",
@@ -35,6 +89,9 @@ export const IPC = {
   rdp: {
     connect: "rdp:connect",
     import: "rdp:import",
+    openExplorer: "rdp:open-explorer",
+    /** Autentica o SMB do host e devolve o caminho UNC (para o painel Arquivos). */
+    mountShare: "rdp:mount-share",
   },
   // Canais de evento (main -> renderer) usam o sufixo `:${sessionId}`.
   ssh: {
@@ -73,6 +130,10 @@ export const IPC = {
     remove: "sftp:remove",
     upload: "sftp:upload",
     download: "sftp:download",
+    /** Baixa para um temporário, abre no editor padrão e reenvia a cada save. */
+    edit: "sftp:edit",
+    // main -> renderer: arquivo editado foi reenviado (sufixo `:${sessionId}`).
+    edited: "sftp:edited",
     close: "sftp:close",
     // Evento de progresso usa o sufixo `:${transferId}`.
     progress: "sftp:progress",
