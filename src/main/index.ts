@@ -1,4 +1,15 @@
-import { app, BrowserWindow, clipboard, ipcMain, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  powerMonitor,
+  shell,
+  Tray,
+} from "electron";
 import { join } from "node:path";
 import { autoUpdater } from "electron-updater";
 import { IPC } from "@shared/ipc-contract";
@@ -13,7 +24,25 @@ import { SftpService } from "./services/SftpService";
 import { registerDataIpc } from "./ipc/registerIpc";
 import { registerTerminalIpc } from "./ipc/registerTerminalIpc";
 import { registerFilesIpc } from "./ipc/registerFilesIpc";
-import { connectionsPath, vaultPath } from "./util/paths";
+import { HostKeyPrompter, registerExtrasIpc } from "./ipc/registerExtrasIpc";
+import { HostKeyStore } from "./services/knownHosts";
+import { SshConnector } from "./services/SshConnector";
+import { TunnelService } from "./services/TunnelService";
+import { SessionLogger } from "./services/SessionLogger";
+import {
+  connectionsPath,
+  knownHostsPath,
+  sessionLogsDir,
+  vaultPath,
+} from "./util/paths";
+
+/** Atalho global: traz o Outpost para frente com a paleta de comandos aberta. */
+const PALETTE_SHORTCUT = "CommandOrControl+Alt+O";
+/** Cofre com senha-mestra bloqueia após este tempo sem uso do computador. */
+const VAULT_IDLE_LOCK_SECONDS = 15 * 60;
+
+// Referência no escopo do módulo: sem ela o GC recolhe o ícone da bandeja.
+let tray: Tray | null = null;
 
 const RENDERER_URL = process.env["ELECTRON_RENDERER_URL"];
 
@@ -88,28 +117,105 @@ function registerWindowIpc(): void {
   });
 }
 
+function showWindow(): BrowserWindow | undefined {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (!win) return undefined;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  return win;
+}
+
+function buildTrayMenu(store: ConnectionStore): Menu {
+  const favorites = store.listConnections().filter((c) => c.favorite);
+  return Menu.buildFromTemplate([
+    { label: "Abrir Outpost", click: () => showWindow() },
+    {
+      label: "Paleta de comandos",
+      accelerator: PALETTE_SHORTCUT,
+      click: () => showWindow()?.webContents.send(IPC.app.openPalette),
+    },
+    { type: "separator" },
+    ...(favorites.length
+      ? favorites.slice(0, 15).map((c) => ({
+          label: `${c.protocol.toUpperCase()} · ${c.name}`,
+          click: () => showWindow()?.webContents.send(IPC.app.connect, c.id),
+        }))
+      : [{ label: "Sem favoritas", enabled: false }]),
+    { type: "separator" },
+    { label: "Sair", role: "quit" as const },
+  ]);
+}
+
 async function bootstrap(): Promise<void> {
   const store = new ConnectionStore(connectionsPath());
   const vault = new CredentialVault(vaultPath(), new SafeStorageEncryptor());
+  const hostKeys = new HostKeyStore(knownHostsPath());
+  await Promise.all([store.load(), vault.load(), hostKeys.load()]);
+
+  const prompter = new HostKeyPrompter();
+  const connector = new SshConnector({
+    store,
+    vault,
+    hostKeys,
+    askHostKey: prompter.ask,
+  });
   const rdp = new RdpLauncher();
-  const ssh = new SshService();
+  const ssh = new SshService(connector);
   const pty = new LocalPtyService();
   const localFs = new LocalFsService();
-  const sftp = new SftpService();
-  await Promise.all([store.load(), vault.load()]);
+  const sftp = new SftpService(connector);
+  const logger = new SessionLogger(sessionLogsDir());
+  const tunnels = new TunnelService(connector, (list) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.webContents.isDestroyed()) w.webContents.send(IPC.tunnels.changed, list);
+    }
+  });
 
   registerWindowIpc();
-  registerDataIpc({ store, vault, rdp });
-  registerTerminalIpc({ store, vault, ssh, pty });
-  registerFilesIpc({ store, vault, fs: localFs, sftp });
+  registerDataIpc({ store, vault, rdp, tunnels });
+  registerTerminalIpc({ store, ssh, pty, logger, tunnels });
+  registerFilesIpc({ store, fs: localFs, sftp });
+  registerExtrasIpc({ store, vault, hostKeys, prompter, tunnels, logger });
 
   app.on("before-quit", () => {
     ssh.closeAll();
     pty.closeAll();
     sftp.closeAll();
+    tunnels.stopAll();
+    logger.stopAll();
   });
+  app.on("will-quit", () => globalShortcut.unregisterAll());
+
+  // Bloqueio automático do cofre (só faz sentido com senha-mestra: sem ela o
+  // DPAPI já está preso à sessão do Windows).
+  const autoLock = (): void => {
+    if (vault.hasMaster() && !vault.isLocked()) vault.lock();
+  };
+  powerMonitor.on("lock-screen", autoLock);
+  powerMonitor.on("suspend", autoLock);
+  setInterval(() => {
+    if (powerMonitor.getSystemIdleTime() >= VAULT_IDLE_LOCK_SECONDS) autoLock();
+  }, 60_000).unref();
 
   const win = createWindow();
+
+  globalShortcut.register(PALETTE_SHORTCUT, () => {
+    showWindow()?.webContents.send(IPC.app.openPalette);
+  });
+
+  // Bandeja: acesso rápido às favoritas. O menu é refeito ao abrir, então reflete
+  // favoritas criadas depois.
+  try {
+    const icon = nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 });
+    tray = new Tray(icon);
+    tray.setToolTip("Outpost");
+    tray.setContextMenu(buildTrayMenu(store));
+    tray.on("click", () => showWindow());
+    tray.on("right-click", () => tray?.popUpContextMenu(buildTrayMenu(store)));
+  } catch {
+    // sem área de notificação (ex.: alguns ambientes Linux) — segue sem bandeja
+  }
 
   // Atualização automática pelas Releases do GitHub. Só na build empacotada —
   // em dev não existe latest.yml. Baixa em segundo plano, instala ao sair e
@@ -129,6 +235,7 @@ async function bootstrap(): Promise<void> {
     win.focus();
   });
 }
+
 
 const gotLock = app.requestSingleInstanceLock();
 

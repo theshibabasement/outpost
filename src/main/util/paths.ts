@@ -17,3 +17,11 @@ export function vaultPath(): string {
 export function tempDir(): string {
   return join(app.getPath("temp"), "outpost");
 }
+
+export function knownHostsPath(): string {
+  return join(userDataDir(), "known_hosts.json");
+}
+
+export function sessionLogsDir(): string {
+  return join(userDataDir(), "logs");
+}

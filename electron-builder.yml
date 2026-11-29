@@ -30,6 +30,8 @@ files:
 # Módulo nativo precisa ficar fora do asar para carregar (inclui winpty-agent.exe/winpty.dll).
 asarUnpack:
   - "**/node_modules/node-pty/**"
+  # koffi (FFI para CredWriteW) carrega um .node pré-compilado.
+  - "**/node_modules/koffi/**"
 
 # Ícone da janela em runtime (lido de process.resourcesPath quando empacotado).
 extraResources:

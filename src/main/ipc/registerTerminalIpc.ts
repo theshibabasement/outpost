@@ -6,22 +6,19 @@ import type {
   SshKeyInfo,
   SshOpenPayload,
 } from "@shared/types";
-import {
-  inspectKeyFile,
-  listSshKeys,
-  passphraseRef,
-  sshDir,
-} from "../services/sshKeys";
+import { inspectKeyFile, listSshKeys, sshDir } from "../services/sshKeys";
 import type { ConnectionStore } from "../services/ConnectionStore";
-import type { CredentialVault } from "../services/CredentialVault";
 import type { SshService } from "../services/SshService";
 import type { LocalPtyService } from "../services/LocalPtyService";
+import type { SessionLogger } from "../services/SessionLogger";
+import type { TunnelService } from "../services/TunnelService";
 
 export interface TerminalServices {
   store: ConnectionStore;
-  vault: CredentialVault;
   ssh: SshService;
   pty: LocalPtyService;
+  logger: SessionLogger;
+  tunnels: TunnelService;
 }
 
 const DEFAULT_SHELL = "powershell.exe";
@@ -32,9 +29,10 @@ function send(wc: WebContents, channel: string, ...args: unknown[]): void {
 
 export function registerTerminalIpc({
   store,
-  vault,
   ssh,
   pty,
+  logger,
+  tunnels,
 }: TerminalServices): void {
   // ---- Chaves privadas ----
   // Só metadados atravessam o IPC: o conteúdo da chave é lido no main, na hora
@@ -63,30 +61,45 @@ export function registerTerminalIpc({
     if (!conn) throw new Error("Conexão não encontrada");
     if (conn.protocol !== "ssh") throw new Error("Conexão não é SSH");
 
-    let secret: string | undefined;
-    let passphrase: string | undefined;
-    if (
-      conn.credentialRef &&
-      vault.has(conn.credentialRef) &&
-      !vault.isLocked()
-    ) {
-      try {
-        secret = await vault.retrieve(conn.credentialRef);
-        const pRef = passphraseRef(conn.credentialRef);
-        if (vault.has(pRef)) passphrase = await vault.retrieve(pRef);
-      } catch {
-        // sem segredo acessível — ssh2 tentará e poderá falhar a autenticação
-      }
-    }
-
     const wc = e.sender;
     const id = payload.id;
-    await ssh.open(id, conn, { secret, passphrase }, payload.cols, payload.rows, {
-      onData: (chunk) => send(wc, `${IPC.ssh.data}:${id}`, chunk),
-      onClose: () => send(wc, `${IPC.ssh.exit}:${id}`),
-      onError: (msg) => send(wc, `${IPC.ssh.error}:${id}`, msg),
-    });
+    // Perfil SSH sobrepõe o diretório/comandos iniciais salvos na conexão.
+    const startup = {
+      cwd: payload.cwd ?? conn.ssh?.startDir,
+      commands: payload.startup ?? conn.ssh?.startupCommands,
+    };
+    await ssh.open(
+      id,
+      conn,
+      payload.cols,
+      payload.rows,
+      {
+        onData: (chunk) => {
+          logger.write(id, chunk);
+          send(wc, `${IPC.ssh.data}:${id}`, chunk);
+        },
+        onClose: () => {
+          logger.stop(id);
+          send(wc, `${IPC.ssh.exit}:${id}`);
+        },
+        onError: (msg) => send(wc, `${IPC.ssh.error}:${id}`, msg),
+      },
+      startup,
+    );
     await store.touchLastConnected(payload.connectionId);
+
+    // Túneis marcados "abrir com o terminal". Falha de um túnel não derruba o
+    // terminal: vira aviso no próprio terminal.
+    for (const spec of conn.ssh?.tunnels ?? []) {
+      if (!spec.autoStart) continue;
+      tunnels.start(conn, spec).catch((err: Error) =>
+        send(
+          wc,
+          `${IPC.ssh.data}:${id}`,
+          `\r\n\x1b[33m[Outpost] túnel ${spec.name ?? spec.localPort}: ${err.message}\x1b[0m\r\n`,
+        ),
+      );
+    }
   });
 
   ipcMain.handle(IPC.ssh.write, (_e, id: string, data: string) =>
@@ -106,10 +119,28 @@ export function registerTerminalIpc({
   ipcMain.handle(IPC.pty.open, (e, payload: PtyOpenPayload) => {
     const wc = e.sender;
     const id = payload.id;
-    pty.open(id, payload.shell ?? DEFAULT_SHELL, payload.cols, payload.rows, {
-      onData: (chunk) => send(wc, `${IPC.pty.data}:${id}`, chunk),
-      onExit: () => send(wc, `${IPC.pty.exit}:${id}`),
-    });
+    pty.open(
+      id,
+      {
+        shell: payload.shell ?? DEFAULT_SHELL,
+        args: payload.args,
+        cwd: payload.cwd,
+        env: payload.env,
+        startup: payload.startup,
+      },
+      payload.cols,
+      payload.rows,
+      {
+        onData: (chunk) => {
+          logger.write(id, chunk);
+          send(wc, `${IPC.pty.data}:${id}`, chunk);
+        },
+        onExit: () => {
+          logger.stop(id);
+          send(wc, `${IPC.pty.exit}:${id}`);
+        },
+      },
+    );
   });
 
   ipcMain.handle(IPC.pty.write, (_e, id: string, data: string) =>

@@ -1,13 +1,12 @@
-import { ipcMain, type WebContents } from "electron";
+import { ipcMain, shell, type WebContents } from "electron";
+import { tempDir } from "../util/paths";
 import { IPC } from "@shared/ipc-contract";
 import type { ConnectionStore } from "../services/ConnectionStore";
-import type { CredentialVault } from "../services/CredentialVault";
 import type { LocalFsService } from "../services/LocalFsService";
 import type { SftpService } from "../services/SftpService";
 
 export interface FilesServices {
   store: ConnectionStore;
-  vault: CredentialVault;
   fs: LocalFsService;
   sftp: SftpService;
 }
@@ -25,7 +24,6 @@ function send(wc: WebContents, channel: string, ...args: unknown[]): void {
 
 export function registerFilesIpc({
   store,
-  vault,
   fs,
   sftp,
 }: FilesServices): void {
@@ -50,21 +48,17 @@ export function registerFilesIpc({
       if (conn.protocol !== "ssh")
         throw new Error("SFTP requer uma conexão SSH");
 
-      let secret: string | undefined;
-      if (
-        conn.credentialRef &&
-        vault.has(conn.credentialRef) &&
-        !vault.isLocked()
-      ) {
-        try {
-          secret = await vault.retrieve(conn.credentialRef);
-        } catch {
-          // sem segredo — a autenticação poderá falhar
-        }
-      }
-      return sftp.open(payload.id, conn, secret);
+      return sftp.open(payload.id, conn);
     },
   );
+
+  ipcMain.handle(IPC.sftp.edit, async (e, sessionId: string, remote: string) => {
+    const local = await sftp.edit(sessionId, remote, tempDir(), (path, error) =>
+      send(e.sender, `${IPC.sftp.edited}:${sessionId}`, { path, error }),
+    );
+    const err = await shell.openPath(local);
+    if (err) throw new Error(`Não foi possível abrir no editor: ${err}`);
+  });
 
   ipcMain.handle(IPC.sftp.list, (_e, id: string, path: string) =>
     sftp.list(id, path),

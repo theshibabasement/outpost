@@ -1,6 +1,6 @@
-import { Client, type ClientChannel } from "ssh2";
+import type { Client, ClientChannel } from "ssh2";
 import type { Connection } from "@shared/types";
-import { buildSshConfig } from "./sshConfig";
+import type { SshConnector } from "./SshConnector";
 
 export interface SshHandlers {
   onData: (chunk: string) => void;
@@ -13,79 +13,71 @@ interface Session {
   stream: ClientChannel;
 }
 
-export interface SshCredentials {
-  /** Senha ou conteúdo da chave privada, conforme o método de autenticação. */
-  secret?: string;
-  /** Passphrase da chave privada, quando ela for cifrada. */
-  passphrase?: string;
+export interface SshStartup {
+  /** Diretório remoto inicial. */
+  cwd?: string;
+  /** Comandos enviados ao shell, em ordem, logo após abrir. */
+  commands?: string[];
+}
+
+/** Aspas simples POSIX: `it's` -> `'it'\''s'`. */
+export function shQuote(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Linhas a digitar no shell remoto para o diretório/comandos iniciais. */
+export function startupLines(st: SshStartup | undefined): string[] {
+  const lines: string[] = [];
+  if (st?.cwd?.trim()) lines.push(`cd ${shQuote(st.cwd.trim())}`);
+  for (const c of st?.commands ?? []) if (c.trim()) lines.push(c);
+  return lines;
 }
 
 /**
- * Gerencia sessões SSH (ssh2). Cada sessão abre um shell PTY e transmite os dados via
- * callbacks injetados (a camada de IPC os liga ao renderer). `open` resolve quando o
- * shell está pronto e rejeita em falha de conexão/autenticação.
+ * Gerencia sessões SSH. A conexão (host key, bastião, identidade…) é do
+ * SshConnector; aqui só se abre o shell PTY e se transmitem os dados pelos
+ * callbacks injetados. `open` resolve quando o shell está pronto.
  */
 export class SshService {
   private sessions = new Map<string, Session>();
 
-  open(
+  constructor(private readonly connector: SshConnector) {}
+
+  async open(
     id: string,
     connection: Connection,
-    creds: SshCredentials,
     cols: number,
     rows: number,
     handlers: SshHandlers,
+    startup?: SshStartup,
   ): Promise<void> {
-    const { secret, passphrase } = creds;
-    return new Promise<void>((resolve, reject) => {
-      const client = new Client();
-      let ready = false;
-
-      client.on("ready", () => {
-        client.shell({ term: "xterm-256color", cols, rows }, (err, stream) => {
-          if (err) {
-            client.end();
-            reject(err);
-            return;
-          }
-          ready = true;
-          this.sessions.set(id, { client, stream });
-
-          stream.on("data", (d: Buffer) => handlers.onData(d.toString("utf8")));
-          stream.stderr.on("data", (d: Buffer) =>
-            handlers.onData(d.toString("utf8")),
-          );
-          stream.on("close", () => {
-            this.sessions.delete(id);
-            client.end();
-            handlers.onClose();
-          });
-          resolve();
-        });
-      });
-
-      // Servidores PAM costumam exigir keyboard-interactive em vez de "password".
-      // Respondemos cada prompt com o segredo (caso típico: um único prompt de senha).
-      client.on(
-        "keyboard-interactive",
-        (_name, _instructions, _lang, _prompts, finish) => {
-          finish(secret ? [secret] : []);
-        },
-      );
-
-      client.on("error", (err: Error) => {
-        if (!ready) {
+    const client = await this.connector.connect(connection);
+    await new Promise<void>((resolve, reject) => {
+      client.shell({ term: "xterm-256color", cols, rows }, (err, stream) => {
+        if (err) {
+          client.end();
           reject(err);
-        } else {
-          handlers.onError(err.message);
+          return;
         }
-      });
+        this.sessions.set(id, { client, stream });
 
-      try {
-        client.connect(buildSshConfig(connection, secret, passphrase));
-      } catch (err) {
-        reject(err as Error);
-      }
+        stream.on("data", (d: Buffer) => handlers.onData(d.toString("utf8")));
+        stream.stderr.on("data", (d: Buffer) =>
+          handlers.onData(d.toString("utf8")),
+        );
+        stream.on("close", () => {
+          this.sessions.delete(id);
+          client.end();
+          handlers.onClose();
+        });
+        client.on("error", (e: Error) => handlers.onError(e.message));
+
+        // Digitado no shell (não via exec): funciona em bash, zsh, fish e no
+        // PowerShell do OpenSSH do Windows, e o usuário vê o que rodou.
+        const lines = startupLines(startup);
+        if (lines.length) stream.write(lines.join("\n") + "\n");
+        resolve();
+      });
     });
   }
 

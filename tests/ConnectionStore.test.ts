@@ -95,3 +95,36 @@ describe("ConnectionStore", () => {
     expect(store.listGroups()).toHaveLength(0);
   });
 });
+
+describe("ConnectionStore — identidades, perfis e snippets", () => {
+  it("CRUD, padrão único e merge de backup", async () => {
+    const { mkdtemp } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { ConnectionStore } = await import("../src/main/services/ConnectionStore");
+    const dir = await mkdtemp(join(tmpdir(), "outpost-store2-"));
+    const store = new ConnectionStore(join(dir, "c.json"));
+    await store.load();
+
+    const ident = await store.saveIdentity({ name: "adm", username: "root", kind: "password" });
+    const conn = await store.saveConnection({
+      name: "a", protocol: "ssh", host: "h", port: 22, tags: [], favorite: false, identityId: ident.id,
+    });
+    await store.deleteIdentity(ident.id);
+    expect(store.getConnection(conn.id)?.identityId).toBeUndefined();
+
+    const p1 = await store.saveProfile({ name: "pwsh", kind: "local", isDefault: true });
+    const p2 = await store.saveProfile({ name: "wsl", kind: "local", isDefault: true });
+    expect(store.getProfile(p1.id)?.isDefault).toBe(false);
+    expect(store.getProfile(p2.id)?.isDefault).toBe(true);
+
+    await store.saveSnippet({ name: "uptime", command: "uptime" });
+    const snap = store.snapshot();
+    const other = new ConnectionStore(join(dir, "d.json"));
+    await other.load();
+    await other.merge(snap);
+    expect(other.listProfiles()).toHaveLength(2);
+    expect(other.listSnippets()[0].command).toBe("uptime");
+    expect(other.listConnections()).toHaveLength(1);
+  });
+});

@@ -6,19 +6,35 @@ import type {
   ConnectionInput,
   Group,
   GroupInput,
+  Identity,
+  IdentityInput,
+  Snippet,
+  SnippetInput,
+  TerminalProfile,
+  TerminalProfileInput,
 } from "@shared/types";
 
 interface StoreData {
   version: number;
   connections: Connection[];
   groups: Group[];
+  identities: Identity[];
+  profiles: TerminalProfile[];
+  snippets: Snippet[];
 }
 
 /** Formato atual do arquivo. Bump só quando a leitura antiga deixar de servir. */
 export const STORE_SCHEMA_VERSION = 1;
 
 function empty(): StoreData {
-  return { version: STORE_SCHEMA_VERSION, connections: [], groups: [] };
+  return {
+    version: STORE_SCHEMA_VERSION,
+    connections: [],
+    groups: [],
+    identities: [],
+    profiles: [],
+    snippets: [],
+  };
 }
 
 /**
@@ -48,6 +64,10 @@ export class ConnectionStore {
         version: STORE_SCHEMA_VERSION,
         connections: parsed.connections ?? [],
         groups: parsed.groups ?? [],
+        // Coleções adicionadas depois da v1 — ausentes em arquivos antigos.
+        identities: parsed.identities ?? [],
+        profiles: parsed.profiles ?? [],
+        snippets: parsed.snippets ?? [],
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
@@ -160,4 +180,150 @@ export class ConnectionStore {
     }
     await this.persist();
   }
+
+  // ---- Identidades ----
+
+  listIdentities(): Identity[] {
+    return byName(this.data.identities);
+  }
+
+  getIdentity(id: string): Identity | undefined {
+    return this.data.identities.find((i) => i.id === id);
+  }
+
+  async saveIdentity(input: IdentityInput): Promise<Identity> {
+    const now = new Date().toISOString();
+    const idx = input.id
+      ? this.data.identities.findIndex((i) => i.id === input.id)
+      : -1;
+    if (idx >= 0) {
+      const prev = this.data.identities[idx];
+      const updated: Identity = {
+        ...prev,
+        ...input,
+        id: prev.id,
+        createdAt: prev.createdAt,
+        updatedAt: now,
+      };
+      this.data.identities[idx] = updated;
+      await this.persist();
+      return updated;
+    }
+    const created: Identity = {
+      ...input,
+      id: input.id ?? randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.data.identities.push(created);
+    await this.persist();
+    return created;
+  }
+
+  /** Remove a identidade e desvincula as conexões que a usavam. */
+  async deleteIdentity(id: string): Promise<void> {
+    this.data.identities = this.data.identities.filter((i) => i.id !== id);
+    for (const c of this.data.connections) {
+      if (c.identityId === id) c.identityId = undefined;
+    }
+    await this.persist();
+  }
+
+  // ---- Perfis de terminal ----
+
+  listProfiles(): TerminalProfile[] {
+    return byName(this.data.profiles);
+  }
+
+  getProfile(id: string): TerminalProfile | undefined {
+    return this.data.profiles.find((p) => p.id === id);
+  }
+
+  async saveProfile(input: TerminalProfileInput): Promise<TerminalProfile> {
+    const saved = upsert(this.data.profiles, input);
+    // Só um perfil padrão por vez.
+    if (saved.isDefault) {
+      for (const p of this.data.profiles) {
+        if (p.id !== saved.id) p.isDefault = false;
+      }
+    }
+    await this.persist();
+    return saved;
+  }
+
+  async deleteProfile(id: string): Promise<void> {
+    this.data.profiles = this.data.profiles.filter((p) => p.id !== id);
+    await this.persist();
+  }
+
+  // ---- Snippets ----
+
+  listSnippets(): Snippet[] {
+    return byName(this.data.snippets);
+  }
+
+  async saveSnippet(input: SnippetInput): Promise<Snippet> {
+    const saved = upsert(this.data.snippets, input);
+    await this.persist();
+    return saved;
+  }
+
+  async deleteSnippet(id: string): Promise<void> {
+    this.data.snippets = this.data.snippets.filter((s) => s.id !== id);
+    await this.persist();
+  }
+
+  // ---- Backup ----
+
+  /** Cópia profunda de tudo (sem segredos — esses ficam no cofre). */
+  snapshot(): Omit<StoreData, "version"> {
+    const { version: _v, ...rest } = this.data;
+    return JSON.parse(JSON.stringify(rest)) as Omit<StoreData, "version">;
+  }
+
+  /**
+   * Mescla dados restaurados de um backup: itens com o mesmo id são substituídos,
+   * os demais adicionados. Nada existente é apagado.
+   */
+  async merge(incoming: Partial<Omit<StoreData, "version">>): Promise<void> {
+    const mergeById = <T extends { id: string }>(cur: T[], inc?: T[]): T[] => {
+      if (!inc?.length) return cur;
+      const map = new Map(cur.map((x) => [x.id, x]));
+      for (const x of inc) map.set(x.id, x);
+      return [...map.values()];
+    };
+    this.data.connections = mergeById(
+      this.data.connections,
+      incoming.connections,
+    );
+    this.data.groups = mergeById(this.data.groups, incoming.groups);
+    this.data.identities = mergeById(
+      this.data.identities,
+      incoming.identities,
+    );
+    this.data.profiles = mergeById(this.data.profiles, incoming.profiles);
+    this.data.snippets = mergeById(this.data.snippets, incoming.snippets);
+    await this.persist();
+  }
+}
+
+function byName<T extends { name: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) =>
+    a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+  );
+}
+
+function upsert<T extends { id: string }>(
+  items: T[],
+  input: Omit<T, "id"> & { id?: string },
+): T {
+  const idx = input.id ? items.findIndex((x) => x.id === input.id) : -1;
+  if (idx >= 0) {
+    const updated = { ...items[idx], ...input, id: items[idx].id } as T;
+    items[idx] = updated;
+    return updated;
+  }
+  const created = { ...input, id: input.id ?? randomUUID() } as T;
+  items.push(created);
+  return created;
 }
