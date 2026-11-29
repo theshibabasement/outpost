@@ -139,3 +139,17 @@ describe("uncPath", () => {
     expect(uncPath("srv", "\\dados/sub")).toBe("\\\\srv\\dados\\sub");
   });
 });
+
+describe("resolveStart (terminal local)", () => {
+  it("WSL recebe a pasta via --cd; demais shells usam cwd", async () => {
+    const { resolveStart } = await import("../src/main/services/LocalPtyService");
+    const { homedir } = await import("node:os");
+    expect(resolveStart({ shell: "wsl.exe", args: ["-d", "Ubuntu"], cwd: "~/api" })).toEqual({
+      args: ["-d", "Ubuntu", "--cd", "~/api"],
+      cwd: homedir(),
+    });
+    expect(resolveStart({ shell: "C:\\Windows\\System32\\wsl.exe", cwd: "/srv" }).args).toEqual(["--cd", "/srv"]);
+    expect(resolveStart({ shell: "pwsh.exe", cwd: "~" }).cwd).toBe(homedir());
+    expect(resolveStart({ shell: "pwsh.exe" })).toEqual({ args: [], cwd: homedir() });
+  });
+});

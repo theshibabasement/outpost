@@ -27,18 +27,29 @@ sem passo manual. Suas conexões e o cofre ficam em `%APPDATA%/Outpost` e sobrev
 ## Recursos
 
 - **Conexões** RDP e SSH: salvar, organizar (grupos, tags, favoritos), buscar, filtrar por
-  protocolo, importar `.rdp`. Drag-and-drop de conexões para grupos.
-- **RDP** via cliente nativo (`mstsc`) com credencial pré-injetada (`cmdkey`) — sem senha em
-  texto no `.rdp`. Opções de resolução, multimonitor, redirecionamento de disco/clipboard.
-- **SSH/terminal** embutido (xterm.js + ssh2), abas reordenáveis por arraste. Autenticação por
-  senha (inclui `keyboard-interactive`/PAM), por **chave privada** — importada de `~/.ssh` ou de
-  qualquer caminho, com passphrase — ou pelo agente SSH. **Terminal local** (PowerShell/cmd)
-  via node-pty.
-  Menu de contexto e atalhos de copiar/colar (`Ctrl+Shift+C` / `Ctrl+Shift+V`).
-- **Arquivos**: painel duplo local ⇄ remoto (SFTP), criar pasta, renomear, excluir, e
-  transferir por arraste com barra de progresso. Caminhos UNC/SMB no painel local.
-- **Cofre de credenciais**: senhas cifradas com **DPAPI** (`safeStorage`) + senha-mestra
-  opcional (scrypt + AES-256-GCM). Gerenciado na aba Configurações.
+  protocolo, notas, Wake-on-LAN e indicador de porta alcançável. Importa `.rdp`, OpenSSH
+  (`~/.ssh/config`), PuTTY, WinSCP e mRemoteNG. **Identidades** compartilham uma credencial entre
+  várias conexões.
+- **Paleta de comandos** (`Ctrl+K`, ou `Ctrl+Alt+O` de qualquer lugar do Windows) e ícone na
+  bandeja com as favoritas.
+- **RDP** via cliente nativo (`mstsc`) com credencial pré-injetada no Gerenciador de Credenciais
+  — sem senha em texto no `.rdp`. Resolução, multimonitor, `/admin`, redirecionamento de discos
+  (todos ou só alguns) e clipboard (inclui copiar/colar arquivos). **Abrir no Explorer** e
+  **Abrir em Arquivos** acessam `\\host\C$` (ou outro compartilhamento) com a mesma credencial.
+  **RDP via SSH** passa por um bastião.
+- **SSH/terminal** embutido (xterm.js + ssh2): senha (inclui `keyboard-interactive`/PAM),
+  **chave privada** (de `~/.ssh` ou qualquer caminho, com passphrase), agente SSH e **Tailscale
+  SSH**. **Verificação de host key** com confirmação da impressão digital. **Bastião
+  (ProxyJump)**, **ProxyCommand** e **túneis** local (-L) e SOCKS5 (-D).
+- **Perfis de terminal** locais (PowerShell 7, Windows PowerShell, cmd, Git Bash, WSL) e SSH, com
+  pasta inicial, variáveis e comandos ao abrir. Snippets com variáveis, broadcast para várias
+  abas, busca no histórico, gravação da sessão e reconexão automática.
+- **Tailscale**: lista os dispositivos do tailnet pelo app instalado (sem chave de API) e importa
+  com um clique.
+- **Arquivos**: painel duplo local ⇄ remoto (SFTP), pastas inteiras, editar arquivo remoto no
+  editor padrão (reenvia ao salvar), caminhos UNC/SMB no painel local.
+- **Cofre de credenciais**: DPAPI (`safeStorage`) + senha-mestra opcional (scrypt +
+  AES-256-GCM) com bloqueio automático. **Backup cifrado** para levar tudo a outra máquina.
 
 ## Desenvolvimento
 
@@ -83,7 +94,8 @@ O instalador **atualiza no lugar**: mesmo `appId` (`com.outpost.app`) e mesmo `p
 então o NSIS reaproveita o diretório da instalação anterior e os atalhos, sem instalar lado a
 lado. Alterar `appId`/`productName` quebraria isso — nova versão viraria segunda instalação.
 
-Dados do usuário ficam em `%APPDATA%/Outpost` (`connections.json`, `vault.json`), fora do
+Dados do usuário ficam em `%APPDATA%/Outpost` (`connections.json`, `vault.json`,
+`known_hosts.json`, `logs/`), fora do
 diretório de instalação, e sobrevivem a upgrade e desinstalação
 (`nsis.deleteAppDataOnUninstall: false`). Se uma build antiga encontrar arquivo escrito por
 uma versão mais nova (schema futuro), ela renomeia para `<arquivo>.v<n>.bak` e começa vazia

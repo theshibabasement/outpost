@@ -295,7 +295,7 @@ function ProfileForm({
                 />
               </Field>
             </div>
-            <Field label="Pasta inicial" hint="Aceita ~ e %VARIAVEIS%. Vazio = sua pasta de usuário.">
+            <Field label="Pasta inicial" hint="Aceita ~ e %VARIAVEIS%. No WSL use caminho Linux (~/projeto, /srv). Vazio = sua pasta de usuário.">
               <TextField
                 mono
                 value={f.cwd}

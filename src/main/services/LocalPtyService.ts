@@ -18,7 +18,23 @@ export interface PtySpawn {
   startup?: string[];
 }
 
-function expandHome(p: string): string {
+/**
+ * Diretório inicial. No WSL a pasta é do Linux (`~/api`, `/srv`): vai como
+ * `wsl --cd <pasta>` e o processo do Windows começa na home do usuário.
+ */
+export function resolveStart(spec: PtySpawn): { args: string[]; cwd: string } {
+  const args = [...(spec.args ?? [])];
+  const dir = spec.cwd?.trim();
+  if (!dir) return { args, cwd: homedir() };
+  const exe = (spec.shell.split(/[\\/]/).pop() ?? "").toLowerCase();
+  if (exe === "wsl" || exe === "wsl.exe") {
+    if (!args.includes("--cd")) args.push("--cd", dir);
+    return { args, cwd: homedir() };
+  }
+  return { args, cwd: expandHome(dir) };
+}
+
+export function expandHome(p: string): string {
   if (p === "~") return homedir();
   if (p.startsWith("~/") || p.startsWith("~\\")) return join(homedir(), p.slice(2));
   return p.replace(/%([^%]+)%/g, (m, name: string) => process.env[name] ?? m);
@@ -62,11 +78,11 @@ export class LocalPtyService {
     if (!this.mod) {
       throw new Error(this.loadError ?? "Terminal local indisponível");
     }
-    const cwd = spec.cwd?.trim() ? expandHome(spec.cwd.trim()) : homedir();
+    const { args, cwd } = resolveStart(spec);
     if (!existsSync(cwd)) {
       throw new Error(`Diretório inicial não existe: ${cwd}`);
     }
-    const p = this.mod.spawn(spec.shell, spec.args ?? [], {
+    const p = this.mod.spawn(spec.shell, args, {
       name: "xterm-256color",
       cols,
       rows,
