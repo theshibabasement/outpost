@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Monitor, SearchX, Import } from "lucide-react";
+import { Search, Plus, Monitor, SearchX, Import, Network, Activity } from "lucide-react";
 import type { Connection } from "@shared/types";
 import { ipc } from "@/lib/ipc";
+import { connectTo } from "@/lib/actions";
 import { useConnections } from "@/store/connections";
-import { useTerminal } from "@/store/terminal";
+import { useLibrary } from "@/store/library";
 import { useUi } from "@/store/ui";
 import { Button } from "@/design/Button";
 import { EmptyState } from "@/design/EmptyState";
@@ -12,6 +13,8 @@ import { toast } from "@/design/toast";
 import { GroupRail, FAVORITES } from "./GroupRail";
 import { ConnectionRow } from "./ConnectionRow";
 import { ConnectionForm } from "./ConnectionForm";
+import { ConnectionMenu } from "./ConnectionMenu";
+import { TailscaleDrawer } from "./TailscaleDrawer";
 
 export function ConnectionsView(): JSX.Element {
   const loaded = useConnections((s) => s.loaded);
@@ -29,10 +32,33 @@ export function ConnectionsView(): JSX.Element {
   const [editing, setEditing] = useState<Connection | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Connection | null>(null);
   const [protocol, setProtocol] = useState<"all" | "rdp" | "ssh">("all");
+  const [menu, setMenu] = useState<{ c: Connection; anchor: DOMRect } | null>(null);
+  const reach = useLibrary((s) => s.reach);
+  const probe = useLibrary((s) => s.probe);
+  const tailscale = useLibrary((s) => s.tailscale);
+  const newSignal = useUi((s) => s.newConnectionSignal);
 
   useEffect(() => {
     if (!loaded) void load();
   }, [loaded, load]);
+
+  // Pedido de "Nova conexão" vindo da paleta de comandos.
+  useEffect(() => {
+    if (newSignal > 0) {
+      setEditing(null);
+      setFormOpen(true);
+    }
+  }, [newSignal]);
+
+  // Alcance (teste de porta TCP) ao abrir a tela e a cada 2 min.
+  const ids = useMemo(() => connections.map((c) => c.id).join(","), [connections]);
+  useEffect(() => {
+    if (!ids) return;
+    const run = (): void => void probe(ids.split(","));
+    run();
+    const t = window.setInterval(run, 120_000);
+    return () => window.clearInterval(t);
+  }, [ids, probe]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -64,20 +90,7 @@ export function ConnectionsView(): JSX.Element {
     setFormOpen(true);
   };
 
-  const handleConnect = async (c: Connection): Promise<void> => {
-    if (c.protocol === "rdp") {
-      try {
-        await ipc.rdp.connect(c.id);
-        toast.ok(`Abrindo “${c.name}” no Cliente de Área de Trabalho Remota…`);
-        void load();
-      } catch {
-        toast.error("Não foi possível iniciar a conexão RDP.");
-      }
-    } else {
-      useTerminal.getState().openSsh(c);
-      useUi.getState().setView("terminal");
-    }
-  };
+  const handleConnect = (c: Connection): Promise<void> => connectTo(c);
 
   const handleImport = async (): Promise<void> => {
     try {
@@ -142,6 +155,20 @@ export function ConnectionsView(): JSX.Element {
               </button>
             ))}
           </div>
+          <IconButtonish
+            label="Testar portas de todas"
+            onClick={() => void probe(connections.map((c) => c.id))}
+          >
+            <Activity size={16} />
+          </IconButtonish>
+          {tailscale?.installed ? (
+            <Button
+              variant="secondary"
+              onClick={() => useUi.getState().setTailscaleOpen(true)}
+            >
+              <Network size={16} /> Tailscale
+            </Button>
+          ) : null}
           <Button variant="secondary" onClick={() => void handleImport()}>
             <Import size={16} /> Importar .rdp
           </Button>
@@ -156,7 +183,7 @@ export function ConnectionsView(): JSX.Element {
               <EmptyState
                 icon={Monitor}
                 title="Nenhuma conexão ainda"
-                description="Crie sua primeira conexão RDP ou SSH. Você poderá organizá-las em grupos, marcar favoritas e conectar com um clique."
+                description="Crie sua primeira conexão RDP ou SSH — ou importe do OpenSSH, PuTTY, WinSCP, mRemoteNG (Configurações) e do Tailscale. Ctrl+K abre a paleta de comandos."
                 action={
                   <Button variant="primary" onClick={openNew}>
                     <Plus size={16} /> Nova conexão
@@ -182,6 +209,8 @@ export function ConnectionsView(): JSX.Element {
                   onEdit={openEdit}
                   onDelete={setPendingDelete}
                   onToggleFavorite={toggleFavorite}
+                  reach={reach[c.id]}
+                  onMenu={(conn, anchor) => setMenu({ c: conn, anchor })}
                 />
               ))}
             </div>
@@ -189,6 +218,17 @@ export function ConnectionsView(): JSX.Element {
         </div>
       </div>
 
+      {menu ? (
+        <ConnectionMenu
+          connection={menu.c}
+          anchor={menu.anchor}
+          onClose={() => setMenu(null)}
+          onConnect={(c) => void handleConnect(c)}
+          onEdit={openEdit}
+          onDelete={setPendingDelete}
+        />
+      ) : null}
+      <TailscaleDrawer />
       <ConnectionForm
         open={formOpen}
         onClose={() => setFormOpen(false)}
@@ -202,5 +242,26 @@ export function ConnectionsView(): JSX.Element {
         onCancel={() => setPendingDelete(null)}
       />
     </div>
+  );
+}
+
+function IconButtonish({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: JSX.Element;
+}): JSX.Element {
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-panel2 text-muted transition-colors hover:border-borderStrong hover:bg-elevated hover:text-fg"
+    >
+      {children}
+    </button>
   );
 }

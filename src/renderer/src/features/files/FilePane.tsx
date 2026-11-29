@@ -9,6 +9,7 @@ import {
   FolderPlus,
   Trash2,
   Pencil,
+  FilePenLine,
   ArrowRight,
   ArrowLeft,
   Server,
@@ -19,6 +20,8 @@ import {
 } from "lucide-react";
 import type { Connection, FileEntry } from "@shared/types";
 import { Button, IconButton } from "@/design/Button";
+import { ipc } from "@/lib/ipc";
+import { ipcMessage } from "@/lib/errors";
 import { Confirm } from "@/design/Confirm";
 import { toast } from "@/design/toast";
 import { useConnections } from "@/store/connections";
@@ -84,8 +87,20 @@ export function FilePane({ side }: { side: Side }): JSX.Element {
   const refresh = (): void =>
     void (isRemote ? refreshRemote() : refreshLocal());
 
+  // Remoto: arquivo abre no editor local e volta ao servidor a cada salvamento.
+  const editRemote = async (entry: FileEntry): Promise<void> => {
+    if (!remote.sessionId) return;
+    try {
+      await ipc.sftp.edit(remote.sessionId, entry.path);
+      toast.info(`“${entry.name}” aberto no editor. Ao salvar, o Outpost reenvia.`);
+    } catch (err) {
+      toast.error(ipcMessage(err, "Não foi possível abrir o arquivo."));
+    }
+  };
+
   const openEntry = (entry: FileEntry): void => {
     if (entry.kind === "dir") navigate(entry.path);
+    else if (isRemote && entry.kind === "file") void editRemote(entry);
   };
 
   const commitCreate = async (): Promise<void> => {
@@ -122,9 +137,11 @@ export function FilePane({ side }: { side: Side }): JSX.Element {
   };
 
   const doTransfer = (): void => {
-    const files = selectedEntries.filter((e) => e.kind === "file");
+    const files = selectedEntries.filter(
+      (e) => e.kind === "file" || e.kind === "dir",
+    );
     if (files.length === 0) {
-      toast.info("Selecione arquivos (pastas ainda não são transferidas).");
+      toast.info("Selecione arquivos ou pastas.");
       return;
     }
     void transfer(files, isRemote ? "download" : "upload");
@@ -155,10 +172,11 @@ export function FilePane({ side }: { side: Side }): JSX.Element {
     if (data.side === side) return; // mesmo painel: ignora
     const sourcePane = useFiles.getState()[data.side];
     const entries = sourcePane.entries.filter(
-      (en) => data.paths.includes(en.path) && en.kind === "file",
+      (en) =>
+        data.paths.includes(en.path) && (en.kind === "file" || en.kind === "dir"),
     );
     if (entries.length === 0) {
-      toast.info("Apenas arquivos são transferidos por enquanto.");
+      toast.info("Nada para transferir (links simbólicos ficam de fora).");
       return;
     }
     // soltar no remoto = upload; soltar no local = download
@@ -256,7 +274,7 @@ export function FilePane({ side }: { side: Side }): JSX.Element {
               </IconButton>
             ) : null}
             {remote.connected &&
-            selectedEntries.some((e) => e.kind === "file") ? (
+            selectedEntries.some((e) => e.kind === "file" || e.kind === "dir") ? (
               <IconButton
                 label={
                   isRemote ? "Baixar para o local" : "Enviar para o remoto"
@@ -329,6 +347,19 @@ export function FilePane({ side }: { side: Side }): JSX.Element {
                   <span className="hidden w-24 shrink-0 text-right text-[11px] text-faint xl:block">
                     {relativeOrEmpty(entry.modified)}
                   </span>
+                  {isRemote && entry.kind === "file" ? (
+                    <button
+                      aria-label="Editar no editor local"
+                      title="Editar no editor local (reenvia ao salvar)"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void editRemote(entry);
+                      }}
+                      className="shrink-0 text-faint opacity-0 transition-opacity hover:text-fg group-hover:opacity-100"
+                    >
+                      <FilePenLine size={13} />
+                    </button>
+                  ) : null}
                   <button
                     aria-label="Renomear"
                     onClick={(e) => {

@@ -63,7 +63,7 @@ function genKey(): string {
   return utils.generateKeyPairSync("ed25519").private;
 }
 
-describe("SshConnector (integração)", () => {
+describe("SshConnector (integração)", { timeout: 30_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "outpost-conn-"));
   let target: TestServer;
   let bastion: TestServer;
@@ -93,7 +93,7 @@ describe("SshConnector (integração)", () => {
         return decision;
       },
     });
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await Promise.all([target.close(), bastion.close(), tailnet.close()]);

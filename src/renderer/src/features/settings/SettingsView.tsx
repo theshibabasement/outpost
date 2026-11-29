@@ -12,6 +12,10 @@ import { Button } from "@/design/Button";
 import { Field, TextField } from "@/design/fields";
 import { toast } from "@/design/toast";
 import { Logomark } from "@/design/Logomark";
+import { ProfilesSection } from "./ProfilesSection";
+import { IdentitiesSection } from "./IdentitiesSection";
+import { KnownHostsSection } from "./KnownHostsSection";
+import { DataSection } from "./DataSection";
 
 export function SettingsView(): JSX.Element {
   const [status, setStatus] = useState<VaultStatus | null>(null);
@@ -82,7 +86,8 @@ export function SettingsView(): JSX.Element {
         Configurações
       </h1>
       <p className="mt-1 text-[13px] text-muted">
-        Segurança do cofre de credenciais e informações do aplicativo.
+        Cofre, identidades, perfis de terminal, hosts conhecidos, importação e
+        backup.
       </p>
 
       {/* Cofre */}
@@ -128,7 +133,8 @@ export function SettingsView(): JSX.Element {
                 A senha-mestra adiciona uma camada extra (AES-256) sobre o
                 DPAPI. É opcional — sem ela, as senhas já ficam cifradas pelo
                 DPAPI do Windows. Se esquecê-la, os segredos não poderão ser
-                recuperados.
+                recuperados. Com senha-mestra, o cofre se bloqueia sozinho ao
+                travar o Windows, ao suspender ou após 15 min sem uso.
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Nova senha-mestra">
@@ -202,6 +208,11 @@ export function SettingsView(): JSX.Element {
           ) : null}
         </div>
       </section>
+
+      <IdentitiesSection />
+      <ProfilesSection />
+      <KnownHostsSection />
+      <DataSection />
 
       {/* Sobre */}
       <section className="mt-4 flex items-center gap-3 rounded-xl border border-border bg-panel p-5">
