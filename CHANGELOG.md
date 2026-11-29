@@ -5,6 +5,8 @@ conforme [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [0.3.0] — 2026-11-29
+
 ### Segurança
 
 - **Verificação de host key SSH** em todas as conexões (terminal, SFTP, túneis e bastiões).
@@ -90,6 +92,7 @@ Primeira release pública.
   `<arquivo>.v<n>.bak` em vez de sobrescrito, evitando perda silenciosa de credenciais em
   downgrade de instalador.
 
-[Não publicado]: https://github.com/theshibabasement/outpost/compare/v0.2.0...HEAD
+[Não publicado]: https://github.com/theshibabasement/outpost/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/theshibabasement/outpost/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/theshibabasement/outpost/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/theshibabasement/outpost/releases/tag/v0.1.0

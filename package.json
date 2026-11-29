@@ -1,6 +1,6 @@
 {
   "name": "outpost",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Outpost — hub de acesso remoto (RDP, SSH e arquivos) para Windows",
   "productName": "Outpost",
   "author": "jsgabriel",
